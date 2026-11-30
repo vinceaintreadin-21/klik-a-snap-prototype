@@ -159,7 +159,7 @@ export default function IDPreviewModal({
                                         <div key={i} className="w-[3px] h-[6px] rounded-sm" style={{ background: i < 9 ? bgColor : '#e2e8f0' }} />
                                     ))}
                                 </div>
-                                <span className="text-[9px] font-bold text-[#9ba3af] tracking-widest uppercase">Institution ID</span>
+                                <span className="text-[9px] font-bold text-[#9ba3af] tracking-widest uppercase">Client ID</span>
                             </div>
                         </div>
 

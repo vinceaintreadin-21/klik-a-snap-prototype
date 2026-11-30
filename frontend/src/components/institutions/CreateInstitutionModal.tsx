@@ -45,13 +45,13 @@ const CreateInstitutionModal = ({onClose, onSuccess}: Props) => {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
             <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-lg">
                 <div className="flex items-center justify-between mb-5">
-                    <h3 className="text-lg font-semibold text-gray-800">New Institution</h3>
+                    <h3 className="text-lg font-semibold text-gray-800">Register Client</h3>
                     <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
                 </div>
 
                 <div className="space-y-3">
                     {[
-                        { name: 'name',           label: 'Institution Name',  type: 'text' },
+                        { name: 'name',           label: 'Client Name',  type: 'text' },
                         { name: 'email',          label: 'Email',             type: 'email' },
                         { name: 'contact_person', label: 'Contact Person',    type: 'text' },
                         { name: 'contact_phone',  label: 'Contact Phone',     type: 'text' },

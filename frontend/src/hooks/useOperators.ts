@@ -7,9 +7,13 @@ export interface Operator {
   id: number;
   user__id: number;
   user__username: string;
+  user__first_name: string;
+  user__last_name: string;
   user__email: string;
   user__date_joined: string;
   is_active: boolean;
+  order_count: number;
+  active_order_count: number;
   last_password_reset: string | null;
   deactivated_at: string | null;
   deactivated_by__username: string | null;
@@ -28,6 +32,7 @@ export interface OperatorDetail {
 }
 
 export interface CreateOperatorData {
+  full_name: string;
   username: string;
   email: string;
 }
@@ -35,9 +40,9 @@ export interface CreateOperatorData {
 export interface CreateOperatorResponse {
   message: string;
   operator_id: number;
+  full_name: string;
   username: string;
   email: string;
-  temp_password: string;
 }
 
 export interface UpdateOperatorData {
@@ -151,7 +156,8 @@ export function useCreateOperator(onSuccess?: () => void) {
     try {
       const res = await api.post<CreateOperatorResponse>('/admin/create-operator/', data);
       setSuccess(true);
-      setTempPassword(res.data.temp_password);
+      // Operator sets their password from the emailed activation invitation.
+      setTempPassword(null);
       onSuccess?.();
       return res.data;
     } catch (err: any) {

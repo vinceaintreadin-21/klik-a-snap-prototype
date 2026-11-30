@@ -70,11 +70,6 @@ export default function AccountActivate() {
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full">
         <h1 className="text-2xl font-black text-gray-900 mb-1">QueueBits</h1>
-        <p className="text-sm text-gray-500 mb-6">
-          Activate your <span className="font-bold text-gray-700">
-            {invite?.invite_type === 'OPERATOR' ? 'Operator' : 'Institution'}
-          </span> account.
-        </p>
         <p className="text-sm text-gray-700 mb-4">
           Hi, <span className="font-bold">{invite?.username}</span>! Set your password to get started.
         </p>

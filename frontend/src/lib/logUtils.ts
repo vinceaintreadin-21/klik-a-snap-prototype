@@ -53,6 +53,7 @@ export const MODULE_CFG: Record<string, { bg: string; text: string }> = {
   Orders:      { bg: '#faf5ff', text: '#7e22ce' },
   Operator:    { bg: '#f8f0ff', text: '#7c3aed' },
   Institution: { bg: '#f0fdf4', text: '#166534' },
+  Client:      { bg: '#f0fdf4', text: '#166534' },
   Student:     { bg: '#fff7ed', text: '#c2410c' },
   Students:    { bg: '#fff7ed', text: '#c2410c' },
   Core:        { bg: '#f1f5f9', text: '#475569' },

@@ -33,7 +33,7 @@ const AdminOrderFilters = ({ filters, onChange }: Props) => {
                 onChange={e => handle('institution_id', e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-                <option value="">All Institutions</option>
+                <option value="">All Clients</option>
                 {institutions.map(i => (
                     <option key={i.id} value={i.id}>{i.name}</option>
                 ))}

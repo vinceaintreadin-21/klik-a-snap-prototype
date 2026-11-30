@@ -248,7 +248,7 @@ export default function OrderDetail({ order, onBack, onOpenRevisions }: Props) {
                     </div>
                     <div className="flex-1">
                         <div className="text-[13px] font-semibold text-red-900">
-                            Revision requested by institution
+                            Revision requested by client
                         </div>
                         <p className="text-[12px] text-red-600 mt-0.5">
                             Fix the flagged cards and resubmit.
@@ -359,7 +359,7 @@ export default function OrderDetail({ order, onBack, onOpenRevisions }: Props) {
                                 </span>
                             </div>
                             <p className="text-[12px] text-gray-500 leading-relaxed mb-4">
-                                Review every ID card. Flag any that need correction, then submit for institution approval.
+                                    Review every ID card. Flag any that need correction, then submit for client approval.
                             </p>
                             <div className="space-y-2">
                                 {[
@@ -381,7 +381,7 @@ export default function OrderDetail({ order, onBack, onOpenRevisions }: Props) {
                                     <p role="alert" className="text-[12px] text-red-600">{error}</p>
                                 )}
                                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-                                    Awaiting institution approval. Resolve any outstanding photo issues in Manual Review.
+                                    Awaiting client approval. Resolve any outstanding photo issues in Manual Review.
                                 </p>
                             </div>
                         </>
@@ -402,7 +402,7 @@ export default function OrderDetail({ order, onBack, onOpenRevisions }: Props) {
                                     <span className="text-[12px] font-bold text-gray-900 uppercase tracking-widest">Printing</span>
                                 </div>
                                 <p className="text-[12px] text-gray-500 leading-relaxed">
-                                    Institution approval recorded. Order cleared to print.
+                                    Client approval recorded. Order cleared to print.
                                 </p>
                             </div>
                             <div className="p-5">

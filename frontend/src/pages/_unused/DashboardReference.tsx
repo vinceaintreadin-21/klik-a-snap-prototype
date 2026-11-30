@@ -15,7 +15,6 @@ interface Batch {
 interface AIMetric {
   label: string;
   value: number;
-  subtitle: string;
   color: string;
 }
  
@@ -28,9 +27,9 @@ const BATCHES: Batch[] = [
 ];
  
 const AI_METRICS: AIMetric[] = [
-  { label: "Neural Face Verify", value: 88, subtitle: "1,240 faces matching against database...", color: "#a855f7" },
-  { label: "OCR Text Extraction", value: 42, subtitle: "Processing latin-1 character set templates...", color: "#a855f7" },
-  { label: "Security Threading", value: 12, subtitle: "", color: "#a855f7" },
+  { label: "Neural Face Verify", value: 88, color: "#a855f7" },
+  { label: "OCR Text Extraction", value: 42, color: "#a855f7" },
+  { label: "Security Threading", value: 12, color: "#a855f7" },
 ];
  
 // NAV_ITEMS removed — nav items are built inline in Sidebar component
@@ -389,11 +388,6 @@ function DashboardHeader() {
         <h1 style={{ fontSize: 36, fontWeight: 800, color: "#f1f5f9", margin: 0, letterSpacing: "-1px" }}>
           Operator Dashboard
         </h1>
-        <p style={{ color: "#6b7280", fontSize: 14, margin: "6px 0 0", fontWeight: 400 }}>
-          Welcome back. You have{" "}
-          <span style={{ color: "#f1f5f9", fontWeight: 700 }}>12</span>{" "}
-          assigned batches requiring review.
-        </p>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center" }}>
@@ -526,9 +520,6 @@ function RealTimeAI() {
               <span style={{ fontSize: 13, color: "#a855f7", fontWeight: 700 }}>{m.value}%</span>
             </div>
             <AIProgressBar value={m.value} color={m.color} />
-            {m.subtitle && (
-              <p style={{ margin: "5px 0 0", fontSize: 10, color: "#4b5563", fontStyle: "italic" }}>{m.subtitle}</p>
-            )}
           </div>
         ))}
       </div>

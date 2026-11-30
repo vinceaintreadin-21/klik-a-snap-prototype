@@ -12,42 +12,30 @@ const CreateOperatorModal: React.FC<CreateOperatorModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [passwordCopied, setPasswordCopied] = useState(false);
 
-  const { createOperator, loading, error, success, tempPassword, reset } = useCreateOperator(() => {
+  const { createOperator, loading, error, success, reset } = useCreateOperator(() => {
     onSuccess();
   });
 
   useEffect(() => {
     if (!isOpen) {
       // Reset form when modal closes
+      setFullName('');
       setUsername('');
       setEmail('');
-      setPasswordCopied(false);
       reset();
     }
   }, [isOpen, reset]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await createOperator({ username: username.trim(), email: email.trim() });
-  };
-
-  const handleCopyPassword = () => {
-    if (tempPassword) {
-      navigator.clipboard.writeText(tempPassword);
-      setPasswordCopied(true);
-    }
+    await createOperator({ full_name: fullName.trim(), username: username.trim(), email: email.trim() });
   };
 
   const handleClose = () => {
-    if (success && tempPassword && !passwordCopied) {
-      if (!window.confirm('You have not copied the password yet. Are you sure you want to close?')) {
-        return;
-      }
-    }
     onClose();
   };
 
@@ -63,6 +51,10 @@ const CreateOperatorModal: React.FC<CreateOperatorModalProps> = ({
         <div className="p-6">
           {!success ? (
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="mb-2 block text-sm font-bold text-gray-700">Full name <span className="text-red-500">*</span></label>
+                <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-transparent focus:ring-2 focus:ring-indigo-500" placeholder="e.g., Maria Dela Cruz" required disabled={loading} />
+              </div>
               <div>
                 <label className="block text-sm font-bold text-gray-700 mb-2">
                   Username <span className="text-red-500">*</span>
@@ -111,50 +103,19 @@ const CreateOperatorModal: React.FC<CreateOperatorModalProps> = ({
                 <button
                   type="submit"
                   className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition-all disabled:bg-gray-400 disabled:cursor-not-allowed"
-                  disabled={loading || !username.trim() || !email.trim()}
+                  disabled={loading || !fullName.trim() || !username.trim() || !email.trim()}
                 >
-                  {loading ? 'Creating...' : 'Create Operator'}
+                  {loading ? 'Sending...' : 'Send Invitation'}
                 </button>
               </div>
             </form>
           ) : (
             <div className="space-y-4">
               <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                <p className="text-green-800 font-bold mb-2">✓ Operator created successfully!</p>
+                <p className="text-green-800 font-bold mb-2">✓ Invitation sent</p>
                 <p className="text-sm text-green-700">
-                  The operator account has been created. Please save the temporary password below.
+                  The operator account is ready. They can create their password from the activation link sent to {email}.
                 </p>
-              </div>
-
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                <p className="text-amber-800 font-bold text-sm mb-2">⚠️ Important</p>
-                <p className="text-xs text-amber-700">
-                  This password will not be shown again. Make sure to copy it before closing this window.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Temporary Password
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={tempPassword || ''}
-                    readOnly
-                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 font-mono text-sm"
-                  />
-                  <button
-                    onClick={handleCopyPassword}
-                    className={`px-4 py-2 rounded-lg font-bold transition-all ${
-                      passwordCopied
-                        ? 'bg-green-100 text-green-700 border border-green-300'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                    }`}
-                  >
-                    {passwordCopied ? '✓ Copied' : 'Copy'}
-                  </button>
-                </div>
               </div>
 
               <button

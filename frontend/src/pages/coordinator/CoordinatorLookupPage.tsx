@@ -129,9 +129,6 @@ export default function CoordinatorLookupPage() {
             {/* Header */}
             <div className="px-4 md:px-8 pt-6 pb-4 border-b border-[#eceef0] bg-white">
                 <h1 className="text-[22px] md:text-[24px] font-bold text-[#0b1c30] tracking-[-0.3px]">Subject Lookup</h1>
-                <p className="text-[13px] text-[#64748b] mt-1">
-                    Search by name or subject ID to display QR code.
-                </p>
             </div>
 
             <div className="px-4 md:px-8 py-5 flex flex-col gap-4">

@@ -137,14 +137,6 @@ export default function AdminDashboard() {
       <div className="flex items-center justify-between mb-1">
         <div>
           <h1 className="text-[22px] font-bold text-gray-900 leading-none tracking-tight">Operations Dashboard</h1>
-          <p className="text-[13px] text-gray-400 mt-1">
-            Real-time overview.{' '}
-            {overview?.pending_orders != null && (
-              <span>
-                <span className="font-semibold text-gray-700">{overview.pending_orders}</span> orders need attention.
-              </span>
-            )}
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -201,7 +193,6 @@ export default function AdminDashboard() {
           <div className="flex items-start justify-between mb-5">
             <div>
               <h2 className="text-[14px] font-semibold text-gray-900">Monthly Orders Trend</h2>
-              <p className="text-[12px] text-gray-400 mt-0.5">Total orders placed per month</p>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-medium">
               <span className="flex items-center gap-1.5 text-gray-500">
@@ -241,7 +232,6 @@ export default function AdminDashboard() {
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           <div className="mb-4">
             <h2 className="text-[14px] font-semibold text-gray-900">Order Status Distribution</h2>
-            <p className="text-[12px] text-gray-400 mt-0.5">Current snapshot across all orders</p>
           </div>
           {pieData.length === 0 ? (
             <div className="flex items-center justify-center h-[220px] text-[13px] text-gray-400">
@@ -309,7 +299,7 @@ export default function AdminDashboard() {
             className="grid gap-3 px-5 py-2.5 bg-gray-50 border-b border-gray-100"
             style={{ gridTemplateColumns: '110px 1fr 130px 120px 90px' }}
           >
-            {['Institution', 'School / Batch', 'Operator', 'Status', 'Created'].map((h) => (
+            {['Client', 'School / Batch', 'Operator', 'Status', 'Created'].map((h) => (
               <div key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</div>
             ))}
           </div>
@@ -359,14 +349,13 @@ export default function AdminDashboard() {
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100">
             <h2 className="text-[14px] font-semibold text-gray-900">System Overview</h2>
-            <p className="text-[12px] text-gray-400 mt-0.5">Live counts from the API</p>
           </div>
           <div className="px-5 py-4 space-y-4">
             {[
               { label: 'Total Orders',         value: overview?.total_orders,         color: 'text-gray-800' },
               { label: 'Pending Orders',        value: overview?.pending_orders,       color: 'text-orange-600' },
               { label: 'Total IDs Produced',    value: overview?.total_ids,            color: 'text-emerald-600' },
-              { label: 'Active Institutions',   value: overview?.active_institutions,  color: 'text-blue-600' },
+              { label: 'Active Clients',        value: overview?.active_institutions, color: 'text-blue-600' },
               { label: 'Active Operators',      value: overview?.active_operators,     color: 'text-indigo-600' },
             ].map((item) => (
               <div key={item.label} className="flex items-center justify-between">

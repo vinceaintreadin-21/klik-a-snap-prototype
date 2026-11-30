@@ -22,7 +22,7 @@ const SuspendInstitutionModal = ({ institution, onClose, onSuccess }: Props) => 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
             <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">
-                <h3 className="text-lg font-semibold text-gray-800 mb-1">Suspend Institution</h3>
+                <h3 className="text-lg font-semibold text-gray-800 mb-1">Suspend Client</h3>
                 <p className="text-sm text-gray-500 mb-4">
                 You are about to suspend <span className="font-medium text-gray-700">{institution.name}</span>.
                 </p>
@@ -32,7 +32,7 @@ const SuspendInstitutionModal = ({ institution, onClose, onSuccess }: Props) => 
                 value={reason}
                 onChange={e => setReason(e.target.value)}
                 rows={3}
-                placeholder="Explain why this institution is being suspended..."
+                placeholder="Explain why this client is being suspended..."
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
                 />
 

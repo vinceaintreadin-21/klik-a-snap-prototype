@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import {
-  UserPlus, ChevronDown, ChevronRight, ChevronLeft,
-  Eye, RefreshCw, UserCheck, UserX, X, SlidersHorizontal,
+  UserPlus, ChevronRight, ChevronLeft, MoreVertical,
+  UserCheck, UserX, X, Search,
   Lock, Trash2, CheckCircle2, Ban, AlertTriangle, Copy, Check,
 } from 'lucide-react'
 import {
@@ -23,9 +23,6 @@ const STATUS_CFG = {
 }
 
 // ── Workload helpers ───────────────────────────────────────────────────────────
-// Since the API doesn't provide active order counts per operator, we derive a
-// pseudo-workload from the operator id for visual purposes only.
-
 const WORKLOAD_CFG: Record<string, { barColor: string; labelColor: string; label: string }> = {
   Idle:   { barColor: 'transparent', labelColor: '#94a3b8', label: 'Idle'   },
   Low:    { barColor: '#7e22ce',     labelColor: '#7e22ce', label: 'Low'    },
@@ -33,12 +30,12 @@ const WORKLOAD_CFG: Record<string, { barColor: string; labelColor: string; label
   High:   { barColor: '#ba1a1a',     labelColor: '#ba1a1a', label: 'High'   },
 }
 
-function deriveWorkload(id: number): { level: string; pct: number } {
-  const pct = (id * 13) % 101
-  if (pct === 0)  return { level: 'Idle',   pct: 0  }
-  if (pct <= 30)  return { level: 'Low',    pct     }
-  if (pct <= 70)  return { level: 'Medium', pct     }
-  return              { level: 'High',   pct     }
+function deriveWorkload(activeOrderCount: number): { level: string; pct: number } {
+  const pct = Math.min(Math.round((activeOrderCount / 8) * 100), 100)
+  if (activeOrderCount === 0) return { level: 'Idle', pct: 0 }
+  if (activeOrderCount <= 2) return { level: 'Low', pct }
+  if (activeOrderCount <= 5) return { level: 'Medium', pct }
+  return { level: 'High', pct }
 }
 
 // ── Workload bar ───────────────────────────────────────────────────────────────
@@ -46,12 +43,12 @@ function deriveWorkload(id: number): { level: string; pct: number } {
 function WorkloadBar({ pct, level }: { pct: number; level: string }) {
   const cfg = WORKLOAD_CFG[level] ?? WORKLOAD_CFG['Idle']
   return (
-    <div className="flex flex-col gap-1 w-[148px]">
+    <div className="flex w-[116px] flex-col gap-1">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold leading-none" style={{ color: cfg.labelColor }}>
-          {pct}% Capacity
+        <span className="text-[10px] font-semibold leading-none" style={{ color: cfg.labelColor }}>
+          {pct}%
         </span>
-        <span className="text-[11px] font-bold text-[#94a3b8] leading-none">{cfg.label}</span>
+        <span className="text-[9px] font-medium text-[#64748b] leading-none">{level === 'Idle' ? 'No orders' : cfg.label}</span>
       </div>
       <div className="h-1.5 rounded-full bg-[#f1f5f9] overflow-hidden">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: cfg.barColor }} />
@@ -273,138 +270,57 @@ function AccountStatusModal({
 // ── Create Operator Modal ──────────────────────────────────────────────────────
 
 function CreateOperatorModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+  const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
-  const [email, setEmail]       = useState('')
-  const [copied, setCopied]     = useState(false)
-
-  const { createOperator, loading, error, success, tempPassword, reset } = useCreateOperator()
+  const [email, setEmail] = useState('')
+  const [invitationSentTo, setInvitationSentTo] = useState<string | null>(null)
+  const { createOperator, loading, error, reset } = useCreateOperator()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const res = await createOperator({ username: username.trim(), email: email.trim() })
-    if (res) onSuccess()
-  }
-
-  const handleCopy = () => {
-    if (tempPassword) { navigator.clipboard.writeText(tempPassword); setCopied(true) }
-  }
-
-  const handleClose = () => {
-    if (success && tempPassword && !copied) {
-      if (!window.confirm('You have not copied the password yet. Close anyway?')) return
+    const result = await createOperator({ full_name: fullName.trim(), username: username.trim(), email: email.trim() })
+    if (result) {
+      setInvitationSentTo(result.email)
+      onSuccess()
     }
-    reset(); onClose()
   }
+
+  const handleClose = () => { reset(); onClose() }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={handleClose} />
-      <div className="relative bg-white rounded-2xl shadow-[0px_20px_60px_rgba(0,0,0,0.18)] w-[480px] flex flex-col overflow-hidden">
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#faf5ff] flex items-center justify-center">
-              <UserPlus size={16} className="text-[#7e22ce]" />
-            </div>
-            <div>
-              <h2 className="text-[18px] font-bold text-[#0b1c30]">Register Operator</h2>
-              <p className="text-[12px] text-[#64748b] mt-0.5">A temporary password will be generated</p>
-            </div>
-          </div>
-          <button onClick={handleClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors">
-            <X size={16} className="text-[#64748b]" />
-          </button>
+      <button aria-label="Close registration" className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={handleClose} />
+      <div className="relative mx-4 flex max-h-[90vh] w-full max-w-[520px] flex-col overflow-y-auto rounded-xl border border-violet-100 bg-white shadow-[0px_20px_60px_rgba(0,0,0,0.18)]">
+        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+          <div className="flex items-center gap-2.5"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-100"><UserPlus size={14} className="text-violet-700" /></div><h2 className="text-[16px] font-bold text-[#0b1c30]">Register operator</h2></div>
+          <button onClick={handleClose} aria-label="Close" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-gray-100"><X size={16} /></button>
         </div>
 
-        <div className="px-6 py-5">
-          {!success ? (
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <div>
-                <label className="text-[12px] font-bold text-[#64748b] tracking-[0.55px] uppercase block mb-2">
-                  Username <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. john.doe"
-                  required
-                  disabled={loading}
-                  className="w-full border border-[#e2e8f0] rounded-xl px-4 py-2.5 text-[14px] text-[#0b1c30] placeholder-[#94a3b8] focus:outline-none focus:border-[#7e22ce] focus:ring-1 focus:ring-[#7e22ce]"
-                />
-              </div>
-              <div>
-                <label className="text-[12px] font-bold text-[#64748b] tracking-[0.55px] uppercase block mb-2">
-                  Email <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. john.doe@company.com"
-                  required
-                  disabled={loading}
-                  className="w-full border border-[#e2e8f0] rounded-xl px-4 py-2.5 text-[14px] text-[#0b1c30] placeholder-[#94a3b8] focus:outline-none focus:border-[#7e22ce] focus:ring-1 focus:ring-[#7e22ce]"
-                />
-              </div>
-              {error && (
-                <div className="px-4 py-2 bg-red-50 border border-red-200 rounded-xl text-[13px] text-red-700">{error}</div>
-              )}
-              <div className="flex items-center justify-end gap-3 pt-1">
-                <button type="button" onClick={handleClose} disabled={loading}
-                  className="px-4 py-2 rounded-lg border border-[#e2e8f0] text-[14px] font-medium text-[#434655] hover:bg-[#f8fafc] transition-colors">
-                  Cancel
-                </button>
-                <button type="submit" disabled={loading || !username.trim() || !email.trim()}
-                  className="px-5 py-2 rounded-lg bg-[#7e22ce] text-white text-[14px] font-semibold hover:bg-[#6b21a8] disabled:opacity-40 transition-colors flex items-center gap-2">
-                  {loading
-                    ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Creating…</>
-                    : <><UserPlus size={14} /> Create Operator</>}
+        <div className="px-5 pb-4">
+          {!invitationSentTo ? (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <label className="block text-[10px] font-semibold text-slate-700">Full name <span className="text-red-600">*</span>
+                <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g., Maria Dela Cruz" required disabled={loading} className="mt-1.5 h-8 w-full rounded-md border border-slate-200 px-2.5 text-[10px] font-normal text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
+              </label>
+              <label className="block text-[10px] font-semibold text-slate-700">Username <span className="text-red-600">*</span>
+                <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g., op_maria" required disabled={loading} className="mt-1.5 h-8 w-full rounded-md border border-slate-200 px-2.5 text-[10px] font-normal text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
+              </label>
+              <label className="block text-[10px] font-semibold text-slate-700">Work email <span className="text-red-600">*</span> <span className="font-normal text-slate-500">(the invitation is sent here)</span>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@klik-a-snap.com" required disabled={loading} className="mt-1.5 h-8 w-full rounded-md border border-slate-200 px-2.5 text-[10px] font-normal text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
+              </label>
+              {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">{error}</div>}
+              <div className="rounded-lg border border-violet-100 bg-violet-50 px-3 py-2 text-[10px] leading-4 text-violet-800">The operator gets an activation invitation by email and sets their own password. The link works once and expires after 72 hours. No password is created here.</div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button type="button" onClick={handleClose} disabled={loading} className="rounded-md border border-slate-200 px-3 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                <button type="submit" disabled={loading || !fullName.trim() || !username.trim() || !email.trim()} className="flex items-center gap-1.5 rounded-md bg-violet-600 px-3 py-1.5 text-[10px] font-semibold text-white hover:bg-violet-700 disabled:opacity-40">
+                  {loading ? <><div className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" /> Sending…</> : 'Send Invitation'}
                 </button>
               </div>
             </form>
           ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-start gap-3 bg-[#f0fdf4] border border-[#bbf7d0] rounded-xl px-4 py-3">
-                <CheckCircle2 size={16} className="text-[#22c55e] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-[14px] font-semibold text-[#166534]">Operator created</p>
-                  <p className="text-[12px] text-[#166534] mt-0.5">Share the password below with the operator — it won't be shown again.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 bg-[#fff7ed] border border-[#fed7aa] rounded-xl px-4 py-3">
-                <AlertTriangle size={14} className="text-[#f97316] shrink-0 mt-0.5" />
-                <p className="text-[12px] text-[#92400e]">Copy this password before closing. It cannot be recovered after this screen.</p>
-              </div>
-              <div>
-                <label className="text-[12px] font-bold text-[#64748b] tracking-[0.55px] uppercase block mb-2">Temporary Password</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={tempPassword ?? ''}
-                    readOnly
-                    className="flex-1 border border-[#e2e8f0] rounded-xl px-4 py-2.5 text-[14px] font-mono text-[#0b1c30] bg-[#f8fafc] focus:outline-none"
-                  />
-                  <button
-                    onClick={handleCopy}
-                    className={cn(
-                      'px-3 py-2 rounded-xl border text-[13px] font-semibold transition-colors flex items-center gap-1.5',
-                      copied
-                        ? 'bg-[#f0fdf4] border-[#bbf7d0] text-[#166534]'
-                        : 'bg-[#7e22ce] border-[#7e22ce] text-white hover:bg-[#6b21a8]',
-                    )}
-                  >
-                    {copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy</>}
-                  </button>
-                </div>
-              </div>
-              <button
-                onClick={handleClose}
-                className="w-full py-2.5 rounded-xl bg-gray-900 text-white text-[14px] font-semibold hover:bg-gray-800 transition-colors"
-              >
-                Close
-              </button>
+            <div className="flex flex-col gap-3">
+              <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-[11px] leading-4 text-emerald-800"><CheckCircle2 size={14} className="mt-0.5 shrink-0" /><p>Invitation sent to <strong>{invitationSentTo}</strong>. The operator can create their password using the link, which expires in 72 hours.</p></div>
+              <button onClick={handleClose} className="self-end rounded-md bg-violet-600 px-4 py-1.5 text-[10px] font-semibold text-white hover:bg-violet-700">Done</button>
             </div>
           )}
         </div>
@@ -609,7 +525,6 @@ type ModalType = 'create' | 'activate' | 'deactivate' | 'reset' | 'delete' | nul
 const PER_PAGE = 10
 
 const Operators = () => {
-  const navigate = useNavigate()
   const { operators, loading, error, refetch } = useOperators()
 
   const updateOp  = useUpdateOperator(() => { refetch(); toast('Operator updated') })
@@ -619,6 +534,7 @@ const Operators = () => {
   const [modal, setModal]         = useState<ModalType>(null)
   const [selected, setSelected]   = useState<Operator | null>(null)
   const [rowSel, setRowSel]       = useState<Set<number>>(new Set())
+  const [actionMenu, setActionMenu] = useState<{ operatorId: number; top: number; right: number } | null>(null)
 
   // Filters
   const [search, setSearch]       = useState('')
@@ -633,7 +549,8 @@ const Operators = () => {
 
   const filtered = useMemo(() => list.filter((op) => {
     const q = search.toLowerCase()
-    const matchSearch = !q || op.user__username.toLowerCase().includes(q) || op.user__email.toLowerCase().includes(q)
+    const fullName = [op.user__first_name, op.user__last_name].filter(Boolean).join(' ')
+    const matchSearch = !q || fullName.toLowerCase().includes(q) || op.user__username.toLowerCase().includes(q) || op.user__email.toLowerCase().includes(q)
     const matchStatus =
       statusFilter === 'all' ||
       (statusFilter === 'active' && op.is_active) ||
@@ -663,90 +580,38 @@ const Operators = () => {
   const inactiveCount = totalCount - activeCount
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-3">
 
       {/* Page header */}
-      <div className="flex items-end justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-[12px]">
-            <button onClick={() => navigate('/admin/dashboard')} className="text-[#64748b] hover:text-[#7e22ce] transition-colors">
-              Dashboard
-            </button>
-            <ChevronRight size={10} className="text-[#94a3b8]" />
-            <span className="text-[#7e22ce] font-medium">Operators</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-[24px] font-bold text-[#0b1c30] tracking-tight">Operator Management</h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#2563eb] text-[12px] font-semibold text-white">
-              {totalCount} Total
-            </span>
-          </div>
-          <p className="text-[13px] text-[#64748b]">
-            Manage personnel, track workloads, and control access.
-          </p>
+          <div className="flex items-center gap-2"><h1 className="text-[22px] font-bold tracking-tight text-[#0b1c30]">Operators</h1><span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{totalCount} total</span></div>
         </div>
         <button
           onClick={() => setModal('create')}
-          className="flex items-center gap-2 bg-[#7e22ce] text-white text-[14px] font-semibold px-5 py-2.5 rounded-lg hover:bg-[#6b21a8] transition-colors shadow-sm"
+          className="flex items-center gap-1.5 rounded-md bg-violet-600 px-3 py-2 text-[10px] font-semibold text-white shadow-sm hover:bg-violet-700"
         >
-          <UserPlus size={15} />
+          <UserPlus size={12} />
           Register Operator
         </button>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: 'Total Operators', value: totalCount,   color: 'text-[#0b1c30]' },
-          { label: 'Active',          value: activeCount,  color: 'text-[#047857]' },
-          { label: 'Inactive',        value: inactiveCount, color: 'text-[#64748b]' },
-        ].map((s) => (
-          <div key={s.label} className="bg-white rounded-2xl border border-[#e2e8f0] p-5 shadow-sm">
-            <p className="text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">{s.label}</p>
-            <p className={cn('text-[32px] font-bold leading-none', s.color)}>{s.value}</p>
-          </div>
-        ))}
-      </div>
-
       {/* Filters */}
-      <div className="bg-white border border-[#e2e8f0] rounded-xl shadow-sm">
-        <div className="flex items-center gap-3 p-4 flex-wrap">
-          <div className="relative flex-1 min-w-[220px]">
-            <SlidersHorizontal size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Filter by name, email…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-9 pr-4 py-2.5 text-[14px] text-[#0b1c30] placeholder-[#94a3b8] focus:outline-none focus:border-[#7e22ce]"
-            />
+      <div className="rounded-xl border border-[#e9e3f5] bg-white p-2 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { label: 'All', value: 'all' as const, count: totalCount },
+              { label: 'Active', value: 'active' as const, count: activeCount },
+              { label: 'Inactive', value: 'inactive' as const, count: inactiveCount },
+            ].map((tab) => <button key={tab.value} aria-pressed={statusFilter === tab.value} onClick={() => setStatus(tab.value)} className={cn('h-8 rounded-md border px-2.5 text-[10px] font-medium', statusFilter === tab.value ? 'border-violet-200 bg-violet-100 text-violet-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')}>
+              {tab.label}<span className={cn('ml-1.5 rounded px-1 py-0.5 text-[8px]', statusFilter === tab.value ? 'bg-white/80' : 'bg-slate-100')}>{tab.count}</span>
+            </button>)}
           </div>
-          <span className="text-[11px] font-bold text-[#94a3b8] uppercase tracking-widest">Status</span>
-          <div className="relative">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatus(e.target.value as 'all' | 'active' | 'inactive')}
-              className="appearance-none bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-3 pr-8 py-2.5 text-[14px] text-[#0b1c30] cursor-pointer focus:outline-none focus:border-[#7e22ce]"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-            <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7280] pointer-events-none" />
+          <div className="relative ml-auto min-w-[170px] flex-1 sm:max-w-[240px]">
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="search" aria-label="Search operators" placeholder="Search operators…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 w-full rounded-md border border-slate-200 pl-8 pr-2 text-[10px] outline-none placeholder:text-slate-400 focus:border-violet-400" />
           </div>
-          <button
-            onClick={() => { setSearch(''); setStatus('all') }}
-            disabled={!search && statusFilter === 'all'}
-            className="px-3 py-2 text-[12px] font-semibold text-[#7e22ce] hover:underline disabled:opacity-30 disabled:no-underline"
-          >
-            Clear
-          </button>
-          <button
-            onClick={() => refetch()}
-            className="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#e2e8f0] text-[13px] text-[#434655] hover:bg-gray-50 transition-colors"
-          >
-            <RefreshCw size={13} />
-          </button>
         </div>
       </div>
 
@@ -783,92 +648,86 @@ const Operators = () => {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] border-collapse">
+              <table className="w-full min-w-[760px] border-collapse">
                 <thead>
-                  <tr className="bg-[rgba(248,250,252,0.7)] border-b border-[#f1f5f9]">
-                    <th className="w-12 px-5 py-3">
+                  <tr className="border-b border-[#e7def5] bg-[#eee8fa]">
+                    <th className="w-9 px-3 py-2.5">
                       <input type="checkbox" checked={allRowsSel} onChange={toggleAll}
-                        className="w-4 h-4 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
+                        aria-label="Select all operators" className="h-3.5 w-3.5 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
                     </th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Operator</th>
-                    <th className="text-center px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Active Orders</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Current Workload</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Status</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Joined</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Last Pwd Reset</th>
-                    <th className="text-right px-5 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.6px] uppercase">Actions</th>
+                    <th className="px-2.5 py-2.5 text-left text-[9px] font-bold uppercase tracking-wide text-slate-500">Operator</th>
+                    <th className="px-2.5 py-2.5 text-left text-[9px] font-bold uppercase tracking-wide text-slate-500">Status</th>
+                    <th className="px-2.5 py-2.5 text-center text-[9px] font-bold uppercase tracking-wide text-slate-500">Orders</th>
+                    <th className="px-2.5 py-2.5 text-left text-[9px] font-bold uppercase tracking-wide text-slate-500">Workload</th>
+                    <th className="px-2.5 py-2.5 text-left text-[9px] font-bold uppercase tracking-wide text-slate-500">Password Reset</th>
+                    <th className="px-2.5 py-2.5 text-right text-[9px] font-bold uppercase tracking-wide text-slate-500">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageData.map((op) => {
                     const statusCfg = op.is_active ? STATUS_CFG.active : STATUS_CFG.inactive
-                    const workload  = deriveWorkload(op.id)
+                    const workload  = deriveWorkload(op.active_order_count)
                     const isSel     = rowSel.has(op.id)
+                    const fullName = [op.user__first_name, op.user__last_name].filter(Boolean).join(' ') || op.user__username
+                    const initials = [op.user__first_name?.[0], op.user__last_name?.[0]].filter(Boolean).join('').toUpperCase() || op.user__username.slice(0, 2).toUpperCase()
                     return (
-                      <tr key={op.id} className={cn('border-t border-[#f1f5f9] hover:bg-[#f8fafc] transition-colors', isSel && 'bg-[#f8fafc]')}>
-                        <td className="w-12 px-5 py-3.5">
+                      <tr key={op.id} className={cn('border-t border-[#f1f5f9] transition-colors hover:bg-[#faf8ff]', isSel && 'bg-[#f8f4ff]')}>
+                        <td className="w-9 px-3 py-2">
                           <input type="checkbox" checked={isSel} onChange={() => toggleRow(op.id)}
-                            className="w-4 h-4 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
+                            aria-label={`Select ${fullName}`} className="h-3.5 w-3.5 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
                         </td>
-                        <td className="px-4 py-3.5 min-w-[180px]">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-indigo-600 flex items-center justify-center shrink-0">
-                              <span className="text-[11px] font-bold text-white">{op.user__username.slice(0, 2).toUpperCase()}</span>
+                        <td className="min-w-[175px] px-2.5 py-2">
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[8px] font-bold text-violet-700">
+                              {initials}
                             </div>
                             <div className="min-w-0">
-                              <div className="text-[14px] font-semibold text-[#0b1c30] truncate">{op.user__username}</div>
-                              <div className="text-[12px] text-[#64748b] truncate">{op.user__email}</div>
+                              <div className="truncate text-[9px] font-semibold leading-3 text-slate-800">{fullName}</div>
+                              <div className="truncate text-[8px] leading-3 text-slate-500">{op.user__username}</div>
+                              <div className="truncate text-[8px] leading-3 text-slate-500">{op.user__email}</div>
                             </div>
                           </div>
                         </td>
-                        <td className="text-center px-4 py-3.5">
-                          <span className="text-[16px] font-semibold text-[#7e22ce]">{workload.pct > 0 ? Math.round(workload.pct / 10) : 0}</span>
+                        <td className="px-2.5 py-2">
+                          <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-semibold" style={{ background: statusCfg.bg, color: statusCfg.text }}><span className="h-1 w-1 rounded-full" style={{ background: statusCfg.dot }} />{statusCfg.label}</span>
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="px-2.5 py-2 text-center text-[10px] font-semibold text-violet-700">{op.order_count}</td>
+                        <td className="px-2.5 py-2">
                           <WorkloadBar pct={workload.pct} level={workload.level} />
                         </td>
-                        <td className="px-4 py-3.5">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold"
-                            style={{ background: statusCfg.bg, color: statusCfg.text }}>
-                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: statusCfg.dot }} />
-                            {statusCfg.label}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap text-[13px] text-[#64748b]">
-                          {op.user__date_joined
-                            ? new Date(op.user__date_joined).toLocaleDateString()
-                            : '—'}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap text-[13px] text-[#64748b]">
+                        <td className="whitespace-nowrap px-2.5 py-2 text-[9px] text-[#64748b]">
                           {op.last_password_reset
-                            ? new Date(op.last_password_reset).toLocaleDateString()
+                            ? new Date(op.last_password_reset).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
                             : 'Never'}
                         </td>
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center justify-end gap-1">
-                            <button title="View" className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors">
-                              <Eye size={14} className="text-[#94a3b8]" />
-                            </button>
-                            <button title="Reset password" onClick={() => open('reset', op)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors">
-                              <Lock size={14} className="text-[#94a3b8]" />
-                            </button>
-                            <div className="w-px h-4 bg-[#e2e8f0] mx-0.5" />
-                            {op.is_active ? (
-                              <button title="Deactivate" onClick={() => open('deactivate', op)}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors">
-                                <UserX size={14} className="text-[#f97316]" />
-                              </button>
-                            ) : (
-                              <button title="Activate" onClick={() => open('activate', op)}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f0fdf4] transition-colors">
-                                <UserCheck size={14} className="text-[#22c55e]" />
-                              </button>
-                            )}
-                            <button title="Delete" onClick={() => open('delete', op)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors">
-                              <Trash2 size={14} className="text-[#e11d48]" />
-                            </button>
+                        <td className="px-2.5 py-2">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button disabled title="Operator details are not available yet" className="whitespace-nowrap rounded-md bg-violet-600 px-2.5 py-1.5 text-[9px] font-semibold text-white opacity-50">View Operator</button>
+                            <button
+                              aria-label={`Actions for ${fullName}`}
+                              aria-expanded={actionMenu?.operatorId === op.id}
+                              onClick={(event) => {
+                                if (actionMenu?.operatorId === op.id) {
+                                  setActionMenu(null)
+                                  return
+                                }
+                                const rect = event.currentTarget.getBoundingClientRect()
+                                const menuHeight = 112
+                                const top = rect.bottom + menuHeight > window.innerHeight ? rect.top - menuHeight - 4 : rect.bottom + 4
+                                setActionMenu({ operatorId: op.id, top, right: window.innerWidth - rect.right })
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50"
+                            ><MoreVertical size={13} /></button>
+                            {actionMenu?.operatorId === op.id && createPortal(<>
+                              <button aria-label="Close operator actions" className="fixed inset-0 z-40 cursor-default" onClick={() => setActionMenu(null)} />
+                              <div style={{ top: actionMenu.top, right: actionMenu.right }} className="fixed z-50 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                                <button onClick={() => { setActionMenu(null); open('reset', op) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] text-slate-700 hover:bg-slate-50"><Lock size={12} />Reset Password</button>
+                                {op.is_active
+                                  ? <button onClick={() => { setActionMenu(null); open('deactivate', op) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] text-orange-700 hover:bg-orange-50"><UserX size={12} />Deactivate</button>
+                                  : <button onClick={() => { setActionMenu(null); open('activate', op) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] text-green-700 hover:bg-green-50"><UserCheck size={12} />Reactivate</button>}
+                                <button onClick={() => { setActionMenu(null); open('delete', op) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] text-red-600 hover:bg-red-50"><Trash2 size={12} />Delete Account</button>
+                              </div>
+                            </>, document.body)}
                           </div>
                         </td>
                       </tr>
@@ -886,7 +745,7 @@ const Operators = () => {
       {modal === 'create' && (
         <CreateOperatorModal
           onClose={close}
-          onSuccess={() => { refetch(); toast('Operator created'); close() }}
+          onSuccess={() => { refetch(); toast('Invitation sent') }}
         />
       )}
       {modal === 'activate' && selected && (

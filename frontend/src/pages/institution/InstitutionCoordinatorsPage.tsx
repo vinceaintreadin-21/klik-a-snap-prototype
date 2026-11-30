@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-    ChevronRight, ChevronDown, Search, Plus, Eye, Send,
+    ChevronDown, Search, Plus, Eye, Send,
     MoreVertical, Users,
 } from 'lucide-react'
 import { LINK_STATUS_CFG } from '../../components/institutions/institutionTypes'
@@ -72,18 +72,12 @@ export default function InstitutionCoordinatorsPage() {
 
             {/* Header */}
             <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                <nav className="flex items-center gap-1.5 text-[12px] mb-3">
-                    <span className="text-[#9ba3af]">Institution</span>
-                    <ChevronRight size={11} className="text-[#c8cbd9]" />
-                    <span className="text-[#374151] font-medium">Coordinators</span>
-                </nav>
                 <div className="flex items-start justify-between">
                     <div>
                         <div className="flex items-center gap-3">
                             <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Coordinators</h1>
                             <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">{coords.length} Members</span>
                         </div>
-                        <p className="text-[14px] text-[#64748b] mt-1">Staff authorized to capture student photos via mobile capture link.</p>
                     </div>
                     <button onClick={() => setShowModal(true)}
                         className="flex items-center gap-2 bg-[#7e22ce] text-white text-[14px] font-medium px-4 py-2.5 rounded-lg hover:bg-[#6b21a8] transition-colors shadow-sm">

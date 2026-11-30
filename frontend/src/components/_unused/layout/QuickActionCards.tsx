@@ -54,8 +54,8 @@ export default function QuickActionCards() {
     },
     {
       icon: <InstitutionIcon />,
-      title: 'Institutions',
-      description: 'Manage registered institutions and their access.',
+      title: 'Clients',
+      description: 'Manage registered clients and their access.',
       onClick: () => navigate('/admin/institutions'),
     },
   ]

@@ -1048,7 +1048,6 @@ function ReviewInterface({
         </button>
         <div className="shrink-0">
           <h1 className="text-sm font-semibold text-white leading-none">Manual Review</h1>
-          <p className="text-[10px] text-white/40 mt-0.5">{order.school_name}</p>
         </div>
 
         {/* Filter tabs */}
@@ -1204,9 +1203,6 @@ function OrderQueue({ onSelect }: { onSelect: (order: any) => void }) {
           <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
             <div>
               <h2 className="text-2xl font-bold text-gray-900 mb-1">Review Queue</h2>
-              <p className="text-sm text-gray-500">
-                Orders with photos that failed automated processing and need manual intervention.
-              </p>
             </div>
             <div className="relative shrink-0 w-56">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />

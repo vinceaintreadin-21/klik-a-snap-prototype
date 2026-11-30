@@ -248,9 +248,6 @@ export default function CoordinatorStudentsPage() {
                         {total}
                     </span>
                 </div>
-                <p className="text-[13px] text-[#64748b] mt-1">
-                    Real-time photo status for all subjects in this batch.
-                </p>
                 <OrderSwitcher orders={orders} selected={selectedOrder} onChange={setSelected} />
             </div>
 

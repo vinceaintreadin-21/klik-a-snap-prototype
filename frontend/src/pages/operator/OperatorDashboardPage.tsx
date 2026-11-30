@@ -5,7 +5,6 @@
 
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
 import { useOrders } from '../../context/OrderContext'
 import api from '../../utils/api'
 import {
@@ -74,7 +73,6 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function OperatorDashboardPage() {
   const navigate = useNavigate()
-  const { user } = useAuth()
   const { orders, progress, updateStatus, connectOrderSocket } = useOrders()
 
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null)
@@ -155,8 +153,7 @@ export default function OperatorDashboardPage() {
     <div className="p-8 space-y-6 max-w-[1400px]">
       {/* Greeting */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Welcome back, {user?.username}</h1>
-        <p className="text-sm text-gray-500 mt-1">Here's the state of your production queue.</p>
+        <h1 className="text-2xl font-bold text-gray-900">Operator Dashboard</h1>
       </div>
 
       {/* Stat cards */}

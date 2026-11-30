@@ -10,25 +10,25 @@ const ROLES = [
     accentBg: "rgba(124,58,237,0.08)",
     accentBorder: "rgba(124,58,237,0.3)",
     icon: "⬡",
-    description: "Full platform control — manages operators, institutions, system-wide analytics, and processing infrastructure.",
+    description: "Full platform control — manages operators, clients, system-wide analytics, and processing infrastructure.",
     phases: [
       {
         phase: "Phase 1",
         label: "Core Shell",
         status: "in-progress",
         items: [
-          { name: "Dashboard Overview", desc: "Stats cards: total orders, active operators, institutions, anomalies. System health monitor.", done: true },
+          { name: "Dashboard Overview", desc: "Stats cards: total orders, active operators, clients, anomalies. System health monitor.", done: true },
           { name: "Sidebar + Topbar", desc: "Fixed navigation with role-specific nav items, admin avatar badge, notification bell.", done: true },
           { name: "Design System Tokens", desc: "CSS variables, typography scale, color palette, spacing, border radius, shadows.", done: true },
         ],
       },
       {
         phase: "Phase 2",
-        label: "Operator & Institution Management",
+        label: "Operator & Client Management",
         status: "in-progress",
         items: [
           { name: "Manage Operators", desc: "Table: operator ID, name, assigned batches, status. Invite, deactivate, reassign actions.", done: false },
-          { name: "Manage Institutions", desc: "Institution list with order volume, active status, last activity. Create & edit institution modal.", done: false },
+          { name: "Manage Clients", desc: "Client list with order volume, active status, last activity. Create & edit client modal.", done: false },
           { name: "User Management", desc: "Full user table with role assignment, account status toggle, reset password.", done: false },
         ],
       },
@@ -37,7 +37,7 @@ const ROLES = [
         label: "Orders & Processing",
         status: "planned",
         items: [
-          { name: "System Orders", desc: "Global order queue: all roles, all institutions. Filter by status, institution, date range.", done: false },
+          { name: "System Orders", desc: "Global order queue: all roles, all clients. Filter by status, client, date range.", done: false },
           { name: "Processing Logs", desc: "Timestamped audit trail: batch events, AI decisions, operator actions, system errors.", done: false },
           { name: "Batch Monitoring", desc: "Real-time view of all active batches. Neural Face Verify, OCR, Security Threading metrics.", done: false },
         ],
@@ -48,7 +48,7 @@ const ROLES = [
         status: "planned",
         items: [
           { name: "Analytics Dashboard", desc: "Charts: orders over time, processing success rate, anomaly frequency, operator throughput.", done: false },
-          { name: "Export Reports", desc: "CSV/PDF export for system logs, order summaries, institution activity.", done: false },
+          { name: "Export Reports", desc: "CSV/PDF export for system logs, order summaries, client activity.", done: false },
           { name: "Alert Configuration", desc: "Set thresholds for anomaly alerts, storage warnings, latency spikes.", done: false },
         ],
       },
@@ -111,7 +111,7 @@ const ROLES = [
         status: "planned",
         items: [
           { name: "Canvas Editor", desc: "Drag-and-drop canvas for ID card layout — photo zone, text fields, barcode/QR placement.", done: false },
-          { name: "Template Library", desc: "Pre-built ID templates by institution type. Save, duplicate, archive templates.", done: false },
+          { name: "Template Library", desc: "Pre-built ID templates by client type. Save, duplicate, archive templates.", done: false },
           { name: "Field Mapping", desc: "Map data fields (name, ID number, photo) to canvas zones. Preview with sample data.", done: false },
         ],
       },
@@ -128,7 +128,7 @@ const ROLES = [
   },
   {
     id: "institution",
-    label: "Institution",
+    label: "Client",
     badge: "INSTITUTION",
     accent: "#06b6d4",
     accentLight: "#22d3ee",
@@ -142,7 +142,7 @@ const ROLES = [
         label: "Core Shell",
         status: "planned",
         items: [
-          { name: "Institution Dashboard", desc: "My Orders summary: active orders, pending proofing, completed this month. Recent activity feed.", done: false },
+          { name: "Client Dashboard", desc: "My Orders summary: active orders, pending proofing, completed this month. Recent activity feed.", done: false },
           { name: "Sidebar Navigation", desc: "Cyan-accented nav: My Orders, Create Order, Order History, Proofing Queue, Download IDs, Settings.", done: false },
         ],
       },
@@ -151,7 +151,7 @@ const ROLES = [
         label: "Order Management",
         status: "planned",
         items: [
-          { name: "Create Order Form", desc: "Multi-step form: institution details, student list upload (CSV), ID template selection, submission.", done: false },
+          { name: "Create Order Form", desc: "Multi-step form: client details, subject list upload (CSV), ID template selection, submission.", done: false },
           { name: "Order History Table", desc: "All orders with status pipeline: PENDING → PROCESSING → PROOFING → APPROVED → PRINTING → COMPLETED.", done: false },
           { name: "Order Detail View", desc: "Per-order breakdown: individual student records, photo status, processing notes from operator.", done: false },
         ],
@@ -181,7 +181,7 @@ const ROLES = [
         label: "Settings",
         status: "future",
         items: [
-          { name: "Institution Profile", desc: "Edit institution name, logo, contact info. Manage sub-accounts (coordinators).", done: false },
+          { name: "Client Profile", desc: "Edit client name, logo, contact info. Manage sub-accounts (coordinators).", done: false },
           { name: "Notification Preferences", desc: "Configure email/in-app alerts for order status changes, proofing ready, downloads available.", done: false },
         ],
       },
@@ -203,7 +203,7 @@ const ROLES = [
         label: "Core Shell",
         status: "planned",
         items: [
-          { name: "Coordinator Dashboard", desc: "Active orders for their institution, today's registration count, walk-in queue size.", done: false },
+          { name: "Coordinator Dashboard", desc: "Active orders for their client, today's registration count, walk-in queue size.", done: false },
           { name: "Mobile-First Layout", desc: "Responsive sidebar collapses on mobile. Optimized for tablet/phone use at registration desks.", done: false },
         ],
       },
@@ -223,7 +223,7 @@ const ROLES = [
         status: "planned",
         items: [
           { name: "QR Code Lookup", desc: "Scan or enter QR code to pull up student ID record instantly. Verify ID authenticity.", done: false },
-          { name: "ID Verification View", desc: "Full ID card preview with validity status, issue date, expiry, institution watermark check.", done: false },
+          { name: "ID Verification View", desc: "Full ID card preview with validity status, issue date, expiry, client watermark check.", done: false },
         ],
       },
       {

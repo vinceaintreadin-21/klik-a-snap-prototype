@@ -100,7 +100,7 @@ export function getOrderStatus(order: ExportOrder): string {
 }
 
 export function getInstitutionName(order: ExportOrder): string {
-  return order.school_name || order.institution || "Unnamed Institution";
+  return order.school_name || order.institution || "Unnamed Client";
 }
 
 export function getBatchRef(order: ExportOrder): string {
@@ -121,7 +121,7 @@ export function isExportEnabled(status?: string): boolean {
 export function getDisabledReason(status?: string): string | null {
   if (!status) return "Order status unknown";
   const s = status.toLowerCase();
-  if (s === "awaiting_approval") return "Waiting for institution approval";
+  if (s === "awaiting_approval") return "Waiting for client approval";
   if (s === "reviewing") return "Order not yet reviewed or approved";
   return null;
 }

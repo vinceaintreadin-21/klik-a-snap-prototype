@@ -1,5 +1,5 @@
 import ViewModeToggle, { type ViewMode } from '../../components/shared/ViewModeToggle'
-import OperatorOrderTable from '../../components/operator/OperatorOrderTable'
+import OperatorClientIdentity from '../../components/operator/OperatorClientIdentity'
 import { useOrderSelection } from '../../hooks/useOrderSelection'
 /**
  * BatchUploadPage — 3-step batch upload wizard.
@@ -7,13 +7,13 @@ import { useOrderSelection } from '../../hooks/useOrderSelection'
  * Data: real API via OrderContext + axios
  */
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useOrders } from '../../context/OrderContext'
 import api from '../../utils/api'
 import {
   CheckCircle2, ChevronRight, ChevronLeft, Users, Calendar,
-  Upload, Copy, X, FileImage, Filter, Info, Loader2,
+  Upload, Copy, X, FileImage, Filter, Info, Loader2, Search,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
@@ -49,15 +49,15 @@ function StepIndicator({ current }: { current: Step }) {
             <div className="flex items-center gap-2">
               <div className={cn(
                 'w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold transition-all',
-                done   && 'bg-blue-600 text-white',
-                active && 'bg-blue-600 text-white ring-4 ring-blue-100',
-                !done && !active && 'bg-gray-100 text-gray-400',
+                done   && 'bg-purple-600 text-white',
+                active && 'bg-purple-600 text-white ring-4 ring-purple-100',
+                !done && !active && 'bg-purple-50 text-purple-400',
               )}>
                 {done ? <CheckCircle2 size={14} /> : s.id}
               </div>
               <span className={cn(
                 'text-[12px] font-medium whitespace-nowrap',
-                active && 'text-blue-700',
+                active && 'text-purple-700',
                 done   && 'text-gray-500',
                 !done && !active && 'text-gray-400',
               )}>
@@ -65,7 +65,7 @@ function StepIndicator({ current }: { current: Step }) {
               </span>
             </div>
             {i < STEPS.length - 1 && (
-              <div className={cn('w-8 h-px mx-3', done ? 'bg-blue-400' : 'bg-gray-200')} />
+              <div className={cn('w-8 h-px mx-3', done ? 'bg-purple-400' : 'bg-gray-200')} />
             )}
           </div>
         )
@@ -137,87 +137,124 @@ function PhotoThumb({ file, onRemove }: { file: UploadedFile; onRemove: (id: str
 
 // ── Step 1 — Order Selection ──────────────────────────────────────────────────
 
-function Step1({ orders, onNext }: { orders: any[]; onNext: (order: any) => void }) {
+function Step1({
+  orders,
+  uploadCounts,
+  onNext,
+  onSetupLayout,
+}: {
+  orders: any[]
+  uploadCounts: Record<number, number>
+  onNext: (order: any) => void
+  onSetupLayout: (order: any) => void
+}) {
   const [view, setView] = useState<ViewMode>('list')
+  const [query, setQuery] = useState('')
+  const filtered = orders.filter((order) => {
+    const term = query.trim().toLowerCase()
+    return !term || String(order.id).includes(term) ||
+      (order.institution__name ?? order.school_name ?? '').toLowerCase().includes(term) ||
+      (order.batch_name ?? '').toLowerCase().includes(term)
+  })
+  const uploadCount = (order: any) => Math.min(
+    order.student_count ?? 0,
+    order.uploaded_count ?? uploadCounts[order.id] ?? 0,
+  )
+  const progress = (order: any) => order.student_count > 0
+    ? Math.round(uploadCount(order) * 100 / order.student_count)
+    : 0
+
   return (
-    <div className="max-w-6xl mx-auto py-8 px-6">
-      <div className="mb-7">
-        <h2 className="text-xl font-bold text-gray-900 mb-1">Select an Order</h2>
-        <p className="text-sm text-gray-500">Choose which order you want to upload student photos for.</p>
+    <div className="mx-auto h-full w-full max-w-6xl overflow-y-auto rounded-xl bg-[#f7f4ff] px-3 py-4 sm:px-5 sm:py-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[15px] font-bold text-slate-900">Select an Order</h2>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+            <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search orders..." className="w-full rounded-md border border-purple-100 bg-white py-1.5 pl-7 pr-2 text-[10px] outline-none placeholder:text-slate-400 focus:border-purple-300" />
+          </label>
+          <ViewModeToggle value={view} onChange={setView} variant="purple" />
+        </div>
       </div>
 
-      {orders.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-gray-50 flex items-center justify-center border border-gray-200">
-            <Upload size={20} className="text-gray-300" />
+      {filtered.length === 0 && (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-purple-100 bg-white py-16 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-100 bg-purple-50">
+            <Upload size={20} className="text-purple-300" />
           </div>
-          <p className="text-sm font-semibold text-gray-500">No orders ready for upload</p>
-          <p className="text-xs text-gray-400">Orders in PENDING, FAILED, or PROOFING status will appear here.</p>
+          <p className="text-sm font-semibold text-gray-500">{query ? 'No matching orders' : 'No orders ready for upload'}</p>
+          {!query && <p className="text-xs text-gray-400">Orders in PENDING, FAILED, or PROOFING status will appear here.</p>}
         </div>
       )}
 
-      <div className="mb-4 flex justify-end">
-        <ViewModeToggle value={view} onChange={setView} />
-      </div>
       {view === 'list' ? (
-        <OperatorOrderTable orders={orders} onSelect={onNext} actionLabel="Start Upload" />
+        <div className="overflow-x-auto rounded-lg border border-purple-100 bg-white shadow-sm">
+          <table className="w-full min-w-[760px] text-left text-[10px]">
+            <thead className="bg-[#eee8fa] text-[9px] uppercase tracking-wide text-purple-800">
+              <tr>{['Order', 'Client', 'Subjects', 'Layout', 'Photos Uploaded', 'Actions'].map((label) => <th key={label} className="px-3 py-2.5 font-semibold">{label}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-purple-50">
+              {filtered.map((order) => {
+                const total = order.student_count ?? 0
+                const count = uploadCount(order)
+                const hasLayout = Boolean(order.has_layout)
+                return <tr key={order.id} className="hover:bg-purple-50/30">
+                  <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-purple-700">#{order.id}</td>
+                  <td className="min-w-48 px-3 py-2.5">
+                    <OperatorClientIdentity name={order.institution__name ?? order.school_name ?? 'Unnamed client'} logoUrl={order.institution__logo_url} />
+                    <p className="ml-10 mt-0.5 text-[9px] text-slate-500">{order.batch_name}</p>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{total.toLocaleString()} subjects</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <span className={cn('rounded-full px-2 py-1 text-[9px] font-semibold', hasLayout ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600')}>
+                      {hasLayout ? '✓ Layout published' : '• No layout yet'}
+                    </span>
+                  </td>
+                  <td className="min-w-36 px-3 py-2.5">
+                    {hasLayout ? <>
+                      <div className="mb-1 flex items-center justify-between text-[9px] text-slate-500"><span className="font-semibold text-purple-700">{progress(order)}%</span><span>{count.toLocaleString()} of {total.toLocaleString()}</span></div>
+                      <div className="h-1 overflow-hidden rounded-full bg-purple-100"><div className="h-full rounded-full bg-purple-500" style={{ width: `${progress(order)}%` }} /></div>
+                    </> : <span className="text-[9px] text-slate-400">Publish a layout first</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    {hasLayout ? <button onClick={() => onNext(order)} className={cn('rounded-md px-3 py-1.5 text-[9px] font-semibold transition-colors', count > 0 ? 'bg-purple-100 text-purple-800 hover:bg-purple-200' : 'bg-purple-600 text-white hover:bg-purple-700')}>
+                      {count > 0 ? 'Continue Upload ›' : 'Select'}
+                    </button> : <button onClick={() => onSetupLayout(order)} className="rounded-md border border-purple-200 bg-white px-3 py-1.5 text-[9px] font-semibold text-slate-700 hover:bg-purple-50">Set Up Layout ›</button>}
+                  </td>
+                </tr>
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {orders.map((order) => {
-          const hasUploads = (order.uploaded_count ?? 0) > 0
-          return (
-            <div
-              key={order.id}
-              className="group bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-blue-200 transition-all duration-200 p-5"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                      #{order.id}
-                    </span>
-                    <span className="text-[10px] font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                      {order.batch_name}
-                    </span>
-                    {hasUploads && (
-                      <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full uppercase tracking-wide">
-                        In progress
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-base font-semibold text-gray-900 mb-2">{order.school_name}</h3>
-                  <div className="flex items-center gap-4 text-[12px] text-gray-400">
-                    <span className="flex items-center gap-1">
-                      <Users size={11} />
-                      {order.student_count.toLocaleString()} students
-                    </span>
-                    {order.deadline && (
-                      <span className="flex items-center gap-1">
-                        <Calendar size={11} />
-                        Due {new Date(order.deadline).toLocaleDateString()}
-                      </span>
-                    )}
-                    {hasUploads && (
-                      <span className="flex items-center gap-1 text-blue-500">
-                        <Upload size={11} />
-                        {order.uploaded_count} uploaded
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <button
-                  onClick={() => onNext(order)}
-                  className="shrink-0 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-blue-200 group-hover:scale-105"
-                >
-                  {hasUploads ? 'Continue' : 'Start'} Upload
-                  <ChevronRight size={14} />
-                </button>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((order) => {
+            const total = order.student_count ?? 0
+            const count = uploadCount(order)
+            const hasLayout = Boolean(order.has_layout)
+            return <article key={order.id} className={cn('overflow-hidden rounded-xl border bg-white shadow-sm', hasLayout ? 'border-purple-100' : 'border-slate-200')}>
+              <div className={cn('flex items-center justify-between px-3 py-2', hasLayout ? 'bg-purple-100' : 'bg-slate-100')}>
+                <span className="text-[9px] font-semibold text-purple-800">#{order.id}</span>
+                <span className={cn('rounded-full px-2 py-0.5 text-[8px] font-semibold', hasLayout ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')}>{hasLayout ? '✓ Layout published' : 'No layout yet'}</span>
               </div>
-            </div>
-          )
-        })}
-      </div>
+              <div className="p-3">
+                <OperatorClientIdentity name={order.institution__name ?? order.school_name ?? 'Unnamed client'} logoUrl={order.institution__logo_url} />
+                <div className="mt-2 space-y-1 text-[9px] text-slate-500">
+                  <p className="flex items-center gap-1"><Users size={10} /> {total.toLocaleString()} subjects</p>
+                  <p className="flex items-center gap-1"><Calendar size={10} /> {order.batch_name}</p>
+                  {hasLayout ? <p>{count.toLocaleString()} of {total.toLocaleString()} photos uploaded</p> : <p>Publish a layout before uploading photos.</p>}
+                </div>
+                {hasLayout && <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-purple-100"><div className="h-full bg-purple-500" style={{ width: `${progress(order)}%` }} /></div>}
+                {hasLayout ? <button onClick={() => onNext(order)} className={cn('mt-3 w-full rounded-md py-1.5 text-[9px] font-semibold', count > 0 ? 'bg-purple-100 text-purple-800 hover:bg-purple-200' : 'bg-white text-purple-700 ring-1 ring-purple-200 hover:bg-purple-50')}>
+                  {count > 0 ? 'Continue Upload ›' : 'Select'}
+                </button> : <button onClick={() => onSetupLayout(order)} className="mt-3 w-full rounded-md border border-slate-200 bg-white py-1.5 text-[9px] font-semibold text-slate-700 hover:border-purple-200 hover:bg-purple-50">Set Up Layout ›</button>}
+              </div>
+            </article>
+          })}
+        </div>
       )}
+
+      <div className="mt-3 rounded-lg border border-purple-100 bg-white px-3 py-2 text-[9px] text-slate-500">Showing {filtered.length} of {orders.length} orders</div>
     </div>
   )
 }
@@ -239,30 +276,46 @@ function Step2({
   const [dragging,  setDragging]  = useState(false)
   const [view, setView] = useState<ViewMode>('grid')
   const [uploading, setUploading] = useState(false)
+  const [limitNotice, setLimitNotice] = useState<string | null>(null)
 
   const uploaded = files.filter(f => f.status === 'ok').length
   const dups     = files.filter(f => f.status === 'duplicate').length
   const errors   = files.filter(f => f.status === 'error').length
   const total    = order.student_count as number
   const pct      = total > 0 ? Math.round((uploaded / total) * 100) : 0
+  const remaining = total > 0 ? Math.max(total - uploaded, 0) : Number.POSITIVE_INFINITY
+  const maxReached = total > 0 && remaining === 0
 
   const processFiles = async (rawFiles: FileList | null) => {
     if (!rawFiles || rawFiles.length === 0) return
+    if (uploading) return
+    if (maxReached) {
+      setLimitNotice(`This order already has all ${total.toLocaleString()} required photos.`)
+      return
+    }
+    const selectedFiles = Array.from(rawFiles)
+    const filesToUpload = selectedFiles.slice(0, remaining)
+    setLimitNotice(selectedFiles.length > filesToUpload.length
+      ? `Only ${remaining} more photo${remaining === 1 ? '' : 's'} fit this order's ${total.toLocaleString()} subject limit.`
+      : null)
     setUploading(true)
 
     const newEntries: UploadedFile[] = []
     // Cycle through hues for thumbnail colours
     const hues = [210, 160, 280, 45, 25, 190, 330, 0, 120, 60]
 
-    for (let i = 0; i < rawFiles.length; i++) {
-      const file = rawFiles[i]
+    for (let i = 0; i < filesToUpload.length; i++) {
+      const file = filesToUpload[i]
       const formData = new FormData()
       formData.append('files', file)
 
       try {
-        await api.post(`/orders/${order.id}/photos/upload/`, formData, {
+        const { data } = await api.post(`/orders/${order.id}/photos/upload/`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         })
+        if (!data?.uploaded?.some((upload: { file?: string }) => upload.file === file.name)) {
+          throw new Error(data?.failed?.[0]?.error ?? 'The server did not store this photo.')
+        }
         newEntries.push({
           id:     `${Date.now()}-${file.name}`,
           name:   file.name,
@@ -286,20 +339,20 @@ function Step2({
     setUploading(false)
   }
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setDragging(false)
     processFiles(e.dataTransfer.files)
-  }, [order.id])
+  }
 
   return (
-    <div className="flex gap-5 p-6 h-full overflow-hidden">
+    <div className="flex gap-5 p-6 h-full overflow-hidden bg-[#f7f4ff]">
 
       {/* ── Left column ── */}
       <div className="flex-1 min-w-0 flex flex-col gap-4 overflow-hidden">
 
         {/* Batch progress bar */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <div className="bg-white rounded-xl border border-purple-100 shadow-sm p-4">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <h3 className="text-sm font-semibold text-gray-800">Batch Progress</h3>
             <ViewModeToggle value={view} onChange={setView} />
@@ -307,7 +360,7 @@ function Step2({
               <span className="text-gray-400">
                 Total <span className="font-semibold text-gray-700 ml-1">{total.toLocaleString()}</span>
               </span>
-              <span className="text-blue-600">
+              <span className="text-purple-600">
                 Uploaded <span className="font-bold ml-1">{uploaded}</span>
               </span>
               <span className="text-amber-500">
@@ -318,9 +371,9 @@ function Step2({
               </span>
             </div>
           </div>
-          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-purple-100 rounded-full overflow-hidden">
             <div
-              className="h-full bg-blue-500 rounded-full transition-all duration-500"
+              className="h-full bg-purple-500 rounded-full transition-all duration-500"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -336,29 +389,29 @@ function Step2({
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
           className={cn(
-            'rounded-2xl border-2 border-dashed flex flex-col items-center justify-center py-10 gap-3 transition-all',
+            'rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-10 gap-3 transition-all',
             dragging
-              ? 'border-blue-400 bg-blue-50 scale-[1.01]'
-              : 'border-gray-200 bg-gray-50/60 hover:border-blue-300 hover:bg-blue-50/30',
+              ? 'border-purple-400 bg-purple-50 scale-[1.01]'
+              : 'border-purple-200 bg-white/70 hover:border-purple-300 hover:bg-purple-50/30',
           )}
         >
           {uploading ? (
             <div className="flex flex-col items-center gap-2">
-              <Loader2 size={28} className="text-blue-500 animate-spin" />
-              <p className="text-sm text-blue-600 font-medium">Uploading photos…</p>
+              <Loader2 size={28} className="text-purple-500 animate-spin" />
+              <p className="text-sm text-purple-600 font-medium">Uploading photos…</p>
             </div>
           ) : (
             <>
               <div className={cn(
                 'w-12 h-12 rounded-2xl flex items-center justify-center transition-colors',
-                dragging ? 'bg-blue-100' : 'bg-white border border-gray-200 shadow-sm',
+                dragging ? 'bg-purple-100' : 'bg-white border border-purple-100 shadow-sm',
               )}>
-                <Upload size={22} className={dragging ? 'text-blue-600' : 'text-gray-400'} />
+                <Upload size={22} className={dragging ? 'text-purple-600' : 'text-gray-400'} />
               </div>
               <div className="text-center">
-                <p className="text-sm font-semibold text-gray-700">Drag and drop student photos</p>
+                <p className="text-sm font-semibold text-gray-700">{maxReached ? 'Photo limit reached' : 'Drag and drop student photos'}</p>
                 <p className="text-[12px] text-gray-400 mt-0.5">
-                  Supports JPG, PNG up to 5 MB per file. Use 400×500px portrait aspect ratio.
+                  {maxReached ? `All ${total.toLocaleString()} required photos have been uploaded.` : `Supports JPG, PNG up to 5 MB per file. ${Number.isFinite(remaining) ? `${remaining} remaining; ` : ''}Use 400×500px portrait aspect ratio.`}
                 </p>
               </div>
               <input
@@ -371,7 +424,8 @@ function Step2({
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 bg-white hover:bg-blue-50 text-blue-600 text-sm font-semibold border border-blue-200 hover:border-blue-400 px-4 py-2 rounded-xl transition-all shadow-sm"
+                disabled={maxReached || uploading}
+                className="flex items-center gap-2 bg-white hover:bg-purple-50 text-purple-700 text-sm font-semibold border border-purple-200 hover:border-purple-400 px-4 py-2 rounded-lg transition-all shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileImage size={14} />
                 Select Files from Device
@@ -379,6 +433,7 @@ function Step2({
             </>
           )}
         </div>
+        {limitNotice && <p role="status" className="-mt-2 rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{limitNotice}</p>}
 
         {/* Photo thumbnail grid */}
         {files.length > 0 && (
@@ -430,7 +485,7 @@ function Step2({
           <div className="space-y-2">
             {[
               { label: 'Total Photos', value: total.toLocaleString(), color: 'text-gray-700',  bg: ''                     },
-              { label: 'Uploaded',     value: String(uploaded),       color: 'text-blue-700',  bg: 'bg-blue-50 rounded-lg' },
+              { label: 'Uploaded',     value: String(uploaded),       color: 'text-purple-700',  bg: 'bg-purple-50 rounded-lg' },
               { label: 'Duplicates',   value: String(dups),           color: dups   > 0 ? 'text-amber-600' : 'text-gray-400', bg: '' },
               { label: 'Errors',       value: String(errors),         color: errors > 0 ? 'text-red-600'   : 'text-gray-400', bg: '' },
             ].map(({ label, value, color, bg }) => (
@@ -443,17 +498,17 @@ function Step2({
           {(errors > 0 || dups > 0) && (
             <p className="text-[11px] text-gray-400 mt-3 px-2 leading-relaxed">
               Errors & duplicates will be reviewed in the{' '}
-              <span className="font-semibold text-blue-600">Pipeline</span> after submission.
+              <span className="font-semibold text-purple-600">Pipeline</span> after submission.
             </p>
           )}
         </div>
 
-        <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4">
+        <div className="bg-purple-50 border border-purple-100 rounded-2xl p-4">
           <div className="flex items-center gap-2 mb-2">
-            <Info size={13} className="text-blue-500 shrink-0" />
-            <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider">Quick Tip</span>
+            <Info size={13} className="text-purple-500 shrink-0" />
+            <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider">Quick Tip</span>
           </div>
-          <ul className="space-y-1.5 text-[11px] text-blue-700 list-disc list-inside leading-relaxed">
+          <ul className="space-y-1.5 text-[11px] text-purple-700 list-disc list-inside leading-relaxed">
             <li>Name files using the student ID</li>
             <li>Use 400×500px portrait layout</li>
             <li>File size must be under 5 MB</li>
@@ -507,9 +562,6 @@ function Step3({
         </div>
         <div className="text-center">
           <h2 className="text-xl font-bold text-gray-900">Batch Submitted!</h2>
-          <p className="text-sm text-gray-500 mt-1">
-            {uploaded} photo{uploaded !== 1 ? 's' : ''} queued for processing in the Pipeline.
-          </p>
         </div>
         <div className="flex items-center gap-3 mt-2">
           <button
@@ -520,7 +572,7 @@ function Step3({
           </button>
           <button
             onClick={() => navigate('/operator/pipeline')}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-blue-200"
+            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-purple-200"
           >
             View in Pipeline
             <ChevronRight size={14} />
@@ -535,9 +587,6 @@ function Step3({
     <div className="max-w-lg mx-auto py-10 px-6 flex flex-col gap-5">
       <div>
         <h2 className="text-xl font-bold text-gray-900 mb-1">Confirm & Submit</h2>
-        <p className="text-sm text-gray-500">
-          Review the summary before sending photos to the processing pipeline.
-        </p>
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
@@ -546,7 +595,7 @@ function Step3({
           <span className="text-sm font-semibold text-gray-800">#{order.id}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-sm text-gray-500">Institution</span>
+          <span className="text-sm text-gray-500">Client</span>
           <span className="text-sm font-semibold text-gray-800">{order.school_name}</span>
         </div>
         <div className="flex justify-between">
@@ -555,7 +604,7 @@ function Step3({
         </div>
         <div className="flex justify-between pt-3 border-t border-gray-100">
           <span className="text-sm text-gray-500">Photos Uploaded</span>
-          <span className="text-sm font-bold text-blue-600">{uploaded} photos</span>
+          <span className="text-sm font-bold text-purple-600">{uploaded} photos</span>
         </div>
         {dups > 0 && (
           <div className="flex justify-between">
@@ -572,9 +621,9 @@ function Step3({
       </div>
 
       {(errors > 0 || dups > 0) && (
-        <div className="flex items-start gap-3 bg-blue-50 border border-blue-100 rounded-xl p-3.5">
-          <Info size={14} className="text-blue-500 mt-0.5 shrink-0" />
-          <p className="text-[12px] text-blue-700">
+        <div className="flex items-start gap-3 bg-purple-50 border border-purple-100 rounded-xl p-3.5">
+          <Info size={14} className="text-purple-500 mt-0.5 shrink-0" />
+          <p className="text-[12px] text-purple-700">
             Errors and duplicates will be flagged for review in the{' '}
             <strong>Processing Pipeline</strong>. You can resolve them there without re-uploading.
           </p>
@@ -590,7 +639,7 @@ function Step3({
       <button
         onClick={handleSubmit}
         disabled={submitting || uploaded === 0}
-        className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition-all shadow-sm shadow-blue-200 w-full"
+        className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition-all shadow-sm shadow-purple-200 w-full"
       >
         {submitting
           ? <><Loader2 size={16} className="animate-spin" /> Submitting…</>
@@ -627,27 +676,25 @@ export default function BatchUploadPage() {
   )
 
   const uploaded = files.filter(f => f.status === 'ok').length
-  const canAdvance = !!order && files.length > 0
+  const canAdvance = !!order && uploaded > 0
+  const uploadCounts = order ? { [order.id]: uploaded } : {}
+  const startUpload = (selected: any) => {
+    if (order?.id !== selected.id) setFiles([])
+    setOrder(selected)
+    setStep(2)
+  }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-60px)]">
+    <div className="flex flex-col h-[calc(100vh-60px)] bg-[#f7f4ff]">
 
       {/* ── Wizard header ── */}
-      <header className="bg-white border-b border-gray-100 shadow-sm flex-shrink-0">
-        <div className="flex items-center justify-between px-8 py-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-[15px] font-semibold text-gray-900">
-              Batch Upload{order ? ` — ${order.batch_name}` : ''}
-            </h1>
-            {order && (
-              <span className="text-[11px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                {order.school_name}
-              </span>
-            )}
+      <header className="flex-shrink-0 border-b border-purple-100 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 sm:px-6">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-purple-600">Step {step} of 3</p>
+            <h1 className="text-[14px] font-semibold text-slate-900">{STEPS[step - 1].label}</h1>
           </div>
           <StepIndicator current={step} />
-          {/* Spacer to balance the header */}
-          <div className="w-48" />
         </div>
       </header>
 
@@ -661,7 +708,9 @@ export default function BatchUploadPage() {
         {step === 1 && (
           <Step1
             orders={uploadableOrders}
-            onNext={(o) => { setOrder(o); setStep(2) }}
+            uploadCounts={uploadCounts}
+            onNext={startUpload}
+            onSetupLayout={(o) => navigate('/operator/layout-builder', { state: { orderId: o.id } })}
           />
         )}
         {step === 2 && order && (
@@ -705,7 +754,7 @@ export default function BatchUploadPage() {
           <button
             onClick={() => setStep(3)}
             disabled={!canAdvance}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold px-5 py-2 rounded-xl transition-all shadow-sm shadow-blue-200"
+            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold px-5 py-2 rounded-xl transition-all shadow-sm shadow-purple-200"
           >
             Continue to Confirm
             <ChevronRight size={14} />

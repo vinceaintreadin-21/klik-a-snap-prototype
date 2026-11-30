@@ -11,7 +11,7 @@ const AnalyticsOverview = () => {
         { label: 'Total IDs', value: data.total_ids },
         { label: 'Total Orders', value: data.total_orders },
         { label: 'Pending Orders', value: data.pending_orders },
-        { label: 'Active Institutions', value: data.active_institutions },
+        { label: 'Active Clients', value: data.active_institutions },
         { label: 'Active Operators', value: data.active_operators },
         {
             label: 'Average Turnaround', 

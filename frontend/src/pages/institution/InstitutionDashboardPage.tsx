@@ -1,14 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
     ClipboardList, AlertTriangle, CheckCircle2, Users,
-    ChevronRight, ChevronDown, ChevronUp, Eye, QrCode,
+    ChevronDown, ChevronUp, Eye, QrCode,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useOrders } from '../../context/OrderContext'
-import { useAuth } from '../../context/AuthContext'
 import { STATUS_CFG } from '../../components/institutions/institutionTypes'
-import api from '../../utils/api'
 
 function ProgressBar({ pct, label }: { pct: number; label: string }) {
     const isHold = label === 'HOLD'
@@ -27,23 +25,13 @@ function ProgressBar({ pct, label }: { pct: number; label: string }) {
 
 export default function InstitutionDashboardPage() {
     const navigate = useNavigate()
-    const { user } = useAuth()
     const { orders, progress } = useOrders()
     const [statusFilter, setStatusFilter] = useState('All Statuses')
-    const [institutionName, setInstitutionName] = useState<string>('')
-
-    useEffect(() => {
-        api.get('/institution/profile/').then((res) => {
-            setInstitutionName(res.data?.name ?? '')
-        }).catch(() => { })
-    }, [])
 
     const activeOrders = orders.filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.status))
     const pendingApproval = orders.filter((o) => o.status === 'PROOFING')
     const completedOrders = orders.filter((o) => o.status === 'COMPLETED')
     const totalStudents = orders.reduce((sum, o) => sum + (o.student_count ?? 0), 0)
-
-    const displayName = institutionName || user?.username || 'Institution'
 
     const getProgressInfo = (order: any) => {
         const p = progress[order.id]
@@ -64,14 +52,8 @@ export default function InstitutionDashboardPage() {
         <div className="flex flex-col min-h-full">
             {/* Page header */}
             <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                <nav className="flex items-center gap-1.5 text-[12px] mb-3">
-                    <span className="text-[#9ba3af]">Institution</span>
-                    <ChevronRight size={11} className="text-[#c8cbd9]" />
-                    <span className="text-[#374151] font-medium">Dashboard</span>
-                </nav>
                 <div>
                     <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Dashboard</h1>
-                    <p className="text-[14px] text-[#64748b] mt-1">Welcome back, {displayName}. Here's your ID production summary.</p>
                 </div>
             </div>
 

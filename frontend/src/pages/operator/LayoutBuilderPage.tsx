@@ -1,14 +1,15 @@
 import ViewModeToggle, { type ViewMode } from '../../components/shared/ViewModeToggle'
 import OperatorOrderTable from '../../components/operator/OperatorOrderTable'
+import OperatorClientIdentity from '../../components/operator/OperatorClientIdentity'
 import { useOrderSelection } from '../../hooks/useOrderSelection'
 import LayoutLoading from '../../components/operator/LayoutLoading'
 import { useState, useRef, useCallback } from 'react'
 import {
-  Users, Calendar, Clock, Search, ChevronRight,
+  Users, Calendar, Clock, Search, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, Grid3x3, Eye, Save,
   ImageIcon, X, User, QrCode, Type, CreditCard,
-  Bold, Italic, AlignLeft, AlignCenter,
-  ChevronUp, ChevronDown, Lock, Layers,
+  Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
+  Layers,
   LayoutTemplate, ArrowLeft, Plus, Trash2,
 } from 'lucide-react'
 import { useOrders } from '../../context/OrderContext'
@@ -18,84 +19,144 @@ import { cn } from '../../lib/utils'
 
 // ── Order selection ────────────────────────────────────────────────────────────
 
+const ORDER_STAGE_BADGES: Record<string, string> = {
+  PENDING: 'border-slate-200 bg-slate-100 text-slate-700',
+  AWAITING_LAYOUT: 'border-slate-300 bg-slate-100 text-slate-700',
+  PROCESSING: 'border-blue-300 bg-blue-100 text-blue-800',
+  NEEDS_REVIEW: 'border-amber-300 bg-amber-100 text-amber-800',
+  PROOFING: 'border-pink-300 bg-pink-100 text-pink-800',
+  APPROVED: 'border-emerald-300 bg-emerald-100 text-emerald-800',
+  PRINTING: 'border-orange-300 bg-orange-100 text-orange-800',
+  COMPLETED: 'border-green-300 bg-green-100 text-green-800',
+  FAILED: 'border-red-300 bg-red-100 text-red-800',
+  CANCELLED: 'border-slate-200 bg-slate-100 text-slate-600',
+}
+
+const orderStage = (order: any) => order.stage ?? order.status ?? 'PENDING'
+const orderStageBadge = (order: any) => ORDER_STAGE_BADGES[orderStage(order)] ?? ORDER_STAGE_BADGES.PENDING
+
 function OrderSelectionView({ onSelect }: { onSelect: (order: any) => void }) {
   const { orders } = useOrders()
   const [query, setQuery] = useState('')
   const [view, setView] = useState<ViewMode>('grid')
+  const [page, setPage] = useState(1)
+  const perPage = 7
 
   const eligible = orders.filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.status))
   const filtered = eligible.filter((o) => {
     const q = query.toLowerCase()
     return String(o.id).includes(q) ||
+      (o.institution__name ?? '').toLowerCase().includes(q) ||
       (o.school_name ?? '').toLowerCase().includes(q) ||
       (o.batch_name ?? '').toLowerCase().includes(q)
   })
+  const pageCount = Math.max(1, Math.ceil(filtered.length / perPage))
+  const currentPage = Math.min(page, pageCount)
+  const visible = filtered.slice((currentPage - 1) * perPage, currentPage * perPage)
+  const firstVisible = filtered.length ? (currentPage - 1) * perPage + 1 : 0
+  const lastVisible = Math.min(currentPage * perPage, filtered.length)
 
   return (
-    <div className="px-8 py-7 max-w-6xl mx-auto w-full">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <div className="mx-auto w-full max-w-6xl rounded-xl bg-[#f8f5ff] px-4 py-6 sm:px-6 sm:py-7">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-[22px] font-bold text-gray-900 mb-1 tracking-tight">Select an Order</h2>
-          <p className="text-[13px] text-gray-500">Choose an order to begin designing or continue editing its ID card layout.</p>
         </div>
-        <div className="relative shrink-0 w-64">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search orders…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 placeholder:text-gray-400 transition-all"
-          />
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+            <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search orders…"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setPage(1) }}
+              className="w-full rounded-lg border border-purple-100 bg-white py-2 pl-8 pr-3 text-sm outline-none transition-all placeholder:text-gray-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
+            />
+          </div>
+          <ViewModeToggle value={view} onChange={setView} variant="purple" />
         </div>
-        <ViewModeToggle value={view} onChange={setView} />
       </div>
 
-      {filtered.length === 0 && (
+      {filtered.length === 0 && view === 'grid' && (
         <div className="py-12 text-center text-[14px] text-gray-400">
           {query ? `No orders match "${query}"` : 'No eligible orders found.'}
         </div>
       )}
 
       {view === 'list' ? (
-        <OperatorOrderTable orders={filtered} onSelect={onSelect} actionLabel="Open Layout" />
+        <OperatorOrderTable
+          orders={visible}
+          onSelect={onSelect}
+          actionLabel="Open Layout"
+          headerClassName="bg-[#eee8fa] text-purple-800"
+          statusClassName={(order) => orderStageBadge(order)}
+        />
       ) : (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {filtered.map((order) => (
-          <div key={order.id} className="group bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-blue-200 transition-all duration-200 p-5 flex flex-col justify-between">
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <span className="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">#{order.id}</span>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((order) => (
+            <div key={order.id} className="group flex min-w-0 flex-col justify-between rounded-xl border border-purple-100 bg-white p-4 shadow-sm transition-all hover:border-purple-300 hover:shadow-md">
+              <div>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-purple-800">#{order.id}</span>
                   <span className={cn(
-                    'text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wide',
-                    order.status === 'PENDING' ? 'text-gray-400 bg-gray-100' : 'text-amber-600 bg-amber-50',
+                    'rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide',
+                    orderStageBadge(order),
                   )}>
-                    {order.status}
+                    {orderStage(order).replaceAll('_', ' ')}
                   </span>
                 </div>
-                <h3 className="text-[15px] font-semibold text-gray-900 mb-1 truncate">{order.school_name}</h3>
-                <div className="flex items-center gap-3 text-[12px] text-gray-400 flex-wrap">
+                <OperatorClientIdentity
+                  name={order.institution__name ?? order.school_name ?? 'Unnamed client'}
+                  logoUrl={order.institution__logo_url}
+                />
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500">
                   <span className="flex items-center gap-1"><Users size={11} />{order.student_count?.toLocaleString()} students</span>
                   <span className="flex items-center gap-1"><Clock size={11} />{order.batch_name}</span>
-                  {order.deadline && (
-                    <span className="flex items-center gap-1"><Calendar size={11} />Due {new Date(order.deadline).toLocaleDateString()}</span>
-                  )}
+                  {order.deadline && <span className="flex items-center gap-1"><Calendar size={11} />Due {new Date(order.deadline).toLocaleDateString()}</span>}
                 </div>
               </div>
+              <div className="mt-4 border-t border-purple-50 pt-3">
+                <button
+                  onClick={() => onSelect(order)}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-purple-700"
+                >
+                  Open Layout <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
-            <div className="pt-3 border-t border-gray-50 flex justify-end">
-              <button
-                onClick={() => onSelect(order)}
-                className="shrink-0 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition-all shadow-sm shadow-blue-200 hover:shadow-md group-hover:scale-105 duration-200"
-              >
-                Open Layout <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
       )}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-purple-100 bg-white px-3 py-2 text-[10px] text-gray-500">
+        <span>Showing {firstVisible}–{lastVisible} of {filtered.length} orders</span>
+        <div className="flex items-center gap-1">
+          <button
+            aria-label="Previous page"
+            disabled={currentPage === 1}
+            onClick={() => setPage(currentPage - 1)}
+            className="flex h-7 items-center gap-1 rounded-md border border-purple-100 px-2 disabled:opacity-40"
+          ><ChevronLeft size={12} />Prev</button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
+            <button
+              key={pageNumber}
+              aria-label={`Page ${pageNumber}`}
+              aria-current={currentPage === pageNumber ? 'page' : undefined}
+              onClick={() => setPage(pageNumber)}
+              className={cn(
+                'h-7 min-w-7 rounded-md border px-2 text-[10px]',
+                currentPage === pageNumber ? 'border-purple-600 bg-purple-600 font-semibold text-white' : 'border-purple-100 text-gray-600 hover:bg-purple-50',
+              )}
+            >{pageNumber}</button>
+          ))}
+          <button
+            aria-label="Next page"
+            disabled={currentPage === pageCount}
+            onClick={() => setPage(currentPage + 1)}
+            className="flex h-7 items-center gap-1 rounded-md border border-purple-100 px-2 disabled:opacity-40"
+          >Next<ChevronRight size={12} /></button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -381,8 +442,8 @@ function ResizableElement({
         'absolute flex items-center justify-center',
         'select-none outline-none ring-1 ring-inset',
         selected
-          ? 'ring-blue-500 bg-blue-50/40 z-20'
-          : 'ring-gray-300 hover:ring-blue-400 z-10',
+          ? 'ring-purple-500 bg-purple-50/40 z-20'
+          : 'ring-gray-300 hover:ring-purple-400 z-10',
       )}
       style={{
         left: el.x,
@@ -392,6 +453,14 @@ function ResizableElement({
         boxSizing: 'border-box',
         color: el.color ?? '#000000',
         fontSize: el.fontSize ?? 16,
+        fontFamily: el.fontFamily ?? 'Inter, sans-serif',
+        fontWeight: el.bold ? 700 : 400,
+        fontStyle: el.italic ? 'italic' : 'normal',
+        textDecoration: el.underline ? 'underline' : 'none',
+        textAlign: el.textAlign ?? 'left',
+        letterSpacing: el.letterSpacing ?? 0,
+        lineHeight: el.lineHeight ?? 1.15,
+        opacity: el.opacity ?? 1,
         cursor: 'move',
         touchAction: 'none',
         userSelect: 'none',
@@ -399,12 +468,12 @@ function ResizableElement({
     >
       <span
         className={cn('pointer-events-none', isLayoutTextField(elementKey)
-          ? 'absolute left-0 top-0 whitespace-nowrap text-left'
+          ? 'absolute left-0 right-0 top-0 whitespace-nowrap'
           : 'px-1 text-center')}
         style={{
           fontSize: 'inherit',
           color: 'inherit',
-          lineHeight: 1.15,
+          lineHeight: 'inherit',
           maxWidth: '100%',
           overflow: 'hidden',
         }}
@@ -415,7 +484,7 @@ function ResizableElement({
       {selected && (
         <>
           <div
-            className="absolute bg-blue-600 text-white rounded px-1.5 py-0.5 whitespace-nowrap pointer-events-none"
+            className="absolute bg-purple-600 text-white rounded px-1.5 py-0.5 whitespace-nowrap pointer-events-none"
             style={{
               left: 0,
               top: -24 / zoom,
@@ -477,7 +546,6 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
     cardWidth, setCardWidth,
     cardHeight, setCardHeight,
     zoom, setZoom,
-    toggles, setToggles,
     elements, presets, importedFields, fieldLoadError,
     activeFields,
     addField, removeField,
@@ -510,146 +578,111 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
     <div className="flex flex-col h-[calc(100vh-60px)] bg-white overflow-hidden">
 
       {/* ── Toolbar ─────────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-1 px-4 py-2 border-b border-gray-200 bg-white z-10 flex-shrink-0 flex-wrap">
-        <button onClick={onBack} className="flex items-center gap-1.5 text-[12px] font-medium text-gray-500 hover:text-gray-800 border border-gray-200 hover:border-gray-300 px-3 py-1.5 rounded-lg transition-colors mr-1">
-          <ArrowLeft size={13} /> Orders
-        </button>
-
-        <div className="w-px h-5 bg-gray-200 mx-1" />
-        <span className="text-[12px] font-medium text-gray-500">
-          #{order.id} · <span className="text-gray-800">{order.school_name}</span>
-        </span>
-        <div className="w-px h-5 bg-gray-200 mx-2" />
-
-        {/* Front/Back toggle */}
-        <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
-          {(['FRONT', 'BACK'] as const).map((s) => (
-            <button key={s} onClick={() => setSide(s)}
-              className={cn(
-                'flex items-center gap-1.5 text-[12px] font-semibold px-3.5 py-1.5 rounded-md transition-all',
-                side === s ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700',
-              )}>
-              <span className={cn('w-1.5 h-1.5 rounded-full', side === s ? (s === 'FRONT' ? 'bg-blue-500' : 'bg-violet-500') : 'bg-gray-300')} />
-              {s === 'FRONT' ? 'Front' : 'Back'}
-            </button>
-          ))}
+      <div className="flex min-h-[58px] items-center justify-between gap-4 border-b border-purple-100 bg-white px-4 py-2.5 z-10 flex-shrink-0">
+        <div className="flex min-w-0 items-center gap-3">
+          <button onClick={onBack} aria-label="Back to orders" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-gray-200 text-gray-500 hover:bg-purple-50 hover:text-purple-700">
+            <ArrowLeft size={14} />
+          </button>
+          <div className="min-w-0">
+            <div className="truncate text-[12px] font-semibold text-slate-800">
+              <span className="text-purple-700">#{order.id}</span> · {order.institution__name ?? order.school_name}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[9px] text-slate-400">
+              <span className={cn('h-1.5 w-1.5 rounded-full', saved ? 'bg-emerald-500' : 'bg-amber-500')} />
+              {saved ? 'Layout saved' : 'Unsaved changes'}
+            </div>
+          </div>
         </div>
 
-        <div className="w-px h-5 bg-gray-200 mx-2" />
-
-        {/* Zoom */}
-        <button onClick={() => setZoom((z) => Math.max(0.3, +(z - 0.1).toFixed(1)))} className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500">
-          <ZoomOut size={15} />
-        </button>
-        <span className="text-[12px] font-medium text-gray-600 w-12 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
-        <button onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(1)))} className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500">
-          <ZoomIn size={15} />
-        </button>
-
-        <div className="w-px h-5 bg-gray-200 mx-1" />
-
-        {/* Grid toggle */}
-        <button onClick={() => setShowGrid((v) => !v)} className={cn('w-8 h-8 flex items-center justify-center rounded transition-colors', showGrid ? 'bg-blue-50 text-blue-600' : 'hover:bg-gray-100 text-gray-500')}>
-          <Grid3x3 size={15} />
-        </button>
-
-        <div className="w-px h-5 bg-gray-200 mx-1" />
-
-        {/* Background */}
-        <label className={cn(
-          'flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg transition-colors border cursor-pointer',
-          bgImage ? 'text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100' : 'text-gray-600 hover:text-blue-600 hover:bg-blue-50 border-gray-200 hover:border-blue-200',
-        )}>
-          <ImageIcon size={13} />
-          {bgImage ? 'Replace Background' : 'Add Background'}
-          <input key={templateInputKey} type="file" accept="image/*" className="hidden" onChange={(e) => { handleFileChange(e); setTemplateInputKey((k) => k + 1) }} />
-        </label>
-
-        <div className="flex-1" />
-
-        <button onClick={handlePreview} disabled={previewing} className="flex items-center gap-1.5 text-[13px] font-medium text-gray-700 hover:text-gray-900 border border-gray-200 hover:border-gray-300 px-4 py-1.5 rounded-lg transition-colors disabled:opacity-50">
-          <Eye size={14} />
-          {previewing ? 'Rendering…' : 'Preview'}
-        </button>
-        <button onClick={publishLayouts} disabled={loading} className="flex items-center gap-1.5 text-[13px] font-semibold bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg transition-all shadow-sm shadow-blue-200 disabled:opacity-60 ml-1">
-          <Save size={14} />
-          {loading ? 'Publishing…' : 'Publish Layouts'}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button onClick={handlePreview} disabled={previewing} className="flex h-8 items-center gap-1.5 rounded-md border border-gray-200 px-3 text-[11px] font-medium text-gray-700 hover:border-purple-200 hover:bg-purple-50 disabled:opacity-50">
+            <Eye size={13} /> {previewing ? 'Rendering…' : 'Preview'}
+          </button>
+          <button onClick={publishLayouts} disabled={loading} className="flex h-8 items-center gap-1.5 rounded-md bg-purple-600 px-3 text-[11px] font-semibold text-white shadow-sm hover:bg-purple-700 disabled:opacity-60">
+            <Save size={13} /> {loading ? 'Publishing…' : 'Publish Layout (Front + Back)'}
+          </button>
+        </div>
       </div>
 
       {/* ── Body ───────────────────────────────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden">
 
         {/* ── Left panel: Palette ────────────────────────────────────────── */}
-        <aside className="w-[220px] border-r border-gray-200 bg-white flex flex-col overflow-y-auto flex-shrink-0">
-          <div className="px-4 pt-4 pb-2 border-b border-gray-100">
-            <h3 className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Elements</h3>
-            <p className="text-[10px] text-gray-400 mt-1 leading-4">Click + to place a field on the {side.toLowerCase()} canvas.</p>
+        <aside className="w-[252px] border-r border-purple-100 bg-white flex flex-col overflow-y-auto flex-shrink-0">
+          <div className="px-4 pt-4 pb-3 border-b border-purple-100">
+            <h3 className="text-[13px] font-semibold text-slate-800">Fields</h3>
           </div>
 
-          <div className="px-3 py-3 flex flex-col gap-1 flex-1">
-            {fieldLoadError && <p role="alert" className="px-3 text-xs text-red-700">Could not load imported fields.</p>}
-            {palette.map(({ key, icon: Icon, label }) => {
-              const onCanvas = activeFields.includes(key)
-              return (
-                <div key={key} className={cn(
-                  'flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all',
-                  onCanvas
-                    ? selectedElement === key
-                      ? 'border-blue-300 bg-blue-50'
-                      : 'border-blue-100 bg-blue-50/50 hover:border-blue-300'
-                    : 'border-gray-100 hover:border-blue-200 hover:bg-blue-50/30',
-                )}>
-                  <div className={cn('w-7 h-7 rounded-lg flex items-center justify-center shrink-0', onCanvas ? 'bg-blue-100' : 'bg-gray-100')}>
-                    <Icon size={14} className={onCanvas ? 'text-blue-600' : 'text-gray-400'} />
+          <section className="px-3 pt-3 pb-2">
+            <h4 className="px-1 mb-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">On this side</h4>
+            {activeFields.length === 0 ? (
+              <div className="rounded-md border border-dashed border-purple-100 px-2.5 py-3 text-center text-[10px] text-slate-400">No fields on this side yet</div>
+            ) : (
+              <div className="space-y-1">
+                {activeFields.map((key) => {
+                  const item = palette.find((field) => field.key === key)
+                  const Icon = item?.icon ?? Type
+                  return <div key={key} className={cn('flex items-center gap-2 rounded-md border px-2 py-1.5 transition-colors', selectedElement === key ? 'border-purple-200 bg-purple-50 text-purple-800' : 'border-transparent hover:bg-slate-50')}>
+                    <button onClick={() => setSelectedElement(key)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                      <Icon size={12} className="shrink-0 text-purple-600" />
+                      <span className="truncate text-[10px] font-medium">{fieldLabel(key)}</span>
+                    </button>
+                    <button onClick={() => removeField(key)} title="Remove field" aria-label={`Remove ${fieldLabel(key)}`} className="rounded p-0.5 text-purple-400 hover:bg-white hover:text-red-500"><X size={11} /></button>
                   </div>
-                  <button
-                    onClick={() => onCanvas ? setSelectedElement(key) : addField(key)}
-                    className="flex-1 text-left text-[12px] font-medium text-gray-700 hover:text-blue-700 truncate"
-                  >
-                    {label}
-                  </button>
-                  {onCanvas ? (
-                    <button onClick={() => removeField(key)} title="Remove from canvas"
-                      className="w-5 h-5 flex items-center justify-center rounded hover:bg-red-100 text-gray-300 hover:text-red-500 transition-colors shrink-0">
-                      <X size={11} />
-                    </button>
-                  ) : (
-                    <button onClick={() => addField(key)} title={`Add ${label}`}
-                      className="w-5 h-5 flex items-center justify-center rounded hover:bg-blue-100 text-gray-300 hover:text-blue-600 transition-colors shrink-0">
-                      <Plus size={11} />
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+                })}
+              </div>
+            )}
+          </section>
 
-          {/* Visibility toggles */}
-          <div className="px-4 py-3 border-t border-gray-100">
-            <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Visibility</h3>
-            <div className="space-y-1.5">
-              {(Object.keys(toggles) as (keyof typeof toggles)[]).map((key) => (
-                <label key={key} className="flex items-center gap-2 text-[11px] cursor-pointer">
-                  <input type="checkbox" checked={toggles[key]} onChange={(e) => setToggles((p) => ({ ...p, [key]: e.target.checked }))} className="rounded accent-blue-600 w-3.5 h-3.5" />
-                  <span className="text-gray-600 truncate">{key.replace('show_', '').replace(/_/g, ' ')}</span>
-                </label>
+          <section className="px-3 pt-2 pb-4">
+            <h4 className="px-1 mb-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Add a field</h4>
+            {fieldLoadError && <p role="alert" className="px-2 pb-2 text-[10px] text-red-700">Could not load imported fields.</p>}
+            <div className="space-y-0.5">
+              {palette.filter(({ key }) => !activeFields.includes(key)).map(({ key, icon: Icon, label }) => (
+                <button key={key} onClick={() => addField(key)} className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-purple-50">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-purple-50 text-purple-600"><Icon size={11} /></span>
+                  <span className="min-w-0 flex-1 truncate text-[10px] text-slate-600 group-hover:text-purple-800">{label}</span>
+                  <Plus size={11} className="shrink-0 text-purple-300 group-hover:text-purple-700" />
+                </button>
               ))}
             </div>
-          </div>
+          </section>
         </aside>
 
         {/* ── Canvas ──────────────────────────────────────────────────────── */}
         <div
-          className="flex-1 flex flex-col overflow-hidden"
+          className="relative flex-1 flex flex-col overflow-hidden"
           style={{
-            background: '#E8E8E8',
-            backgroundImage: showGrid ? 'radial-gradient(circle, #b0b0b0 1px, transparent 1px)' : 'none',
+            background: '#f7f5fb',
+            backgroundImage: showGrid ? 'radial-gradient(circle, #d8d1e5 1px, transparent 1px)' : 'none',
             backgroundSize: '20px 20px',
           }}
         >
+          <div className="absolute left-1/2 top-2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-purple-100 bg-white px-1.5 py-1 shadow-md">
+            <div className="flex items-center rounded-md bg-purple-50 p-0.5">
+              {(['FRONT', 'BACK'] as const).map((s) => (
+                <button key={s} onClick={() => setSide(s)} className={cn(
+                  'flex items-center gap-1 rounded px-2.5 py-1 text-[10px] font-semibold transition-colors',
+                  side === s ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-500 hover:text-purple-700',
+                )}>
+                  {s === 'FRONT' ? 'Front' : 'Back'}
+                </button>
+              ))}
+            </div>
+            <span className="mx-1 h-5 w-px bg-slate-200" />
+            <button aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.3, +(z - 0.1).toFixed(1)))} className="flex h-7 w-7 items-center justify-center rounded text-slate-500 hover:bg-purple-50 hover:text-purple-700"><ZoomOut size={13} /></button>
+            <span className="min-w-9 text-center text-[10px] font-medium tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
+            <button aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(1)))} className="flex h-7 w-7 items-center justify-center rounded text-slate-500 hover:bg-purple-50 hover:text-purple-700"><ZoomIn size={13} /></button>
+            <span className="mx-1 h-5 w-px bg-slate-200" />
+            <button aria-label="Toggle canvas grid" onClick={() => setShowGrid((v) => !v)} className={cn('flex h-7 w-7 items-center justify-center rounded transition-colors', showGrid ? 'bg-purple-50 text-purple-700' : 'text-slate-500 hover:bg-purple-50')}><Grid3x3 size={13} /></button>
+            <span className="mx-1 h-5 w-px bg-slate-200" />
+            <label className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[10px] font-medium text-slate-600 hover:bg-purple-50 hover:text-purple-700">
+              <ImageIcon size={12} /> Background
+              <input key={templateInputKey} type="file" accept="image/*" className="hidden" onChange={(e) => { handleFileChange(e); setTemplateInputKey((k) => k + 1) }} />
+            </label>
+          </div>
           <div
-            className="flex-1 overflow-auto flex items-center justify-center p-10 relative"
+            className="relative flex-1 overflow-auto flex items-start justify-center px-10 pb-10 pt-24"
             onClick={() => setSelectedElement(null)}
           >
             {/* Preview overlay */}
@@ -676,8 +709,8 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
             )}
 
             {/* Card info pill */}
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-2 text-[11px] font-medium text-gray-500 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full border border-gray-200 shadow-sm pointer-events-none z-20">
-              <span className={cn('w-1.5 h-1.5 rounded-full', side === 'FRONT' ? 'bg-blue-500' : 'bg-violet-500')} />
+            <div className="absolute top-14 left-1/2 -translate-x-1/2 flex items-center gap-2 text-[11px] font-medium text-gray-500 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full border border-gray-200 shadow-sm pointer-events-none z-20">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
               {side === 'FRONT' ? 'Front Side' : 'Back Side'}
               <span className="text-gray-300">·</span>
               <span className="text-gray-700 font-semibold">{order.school_name}</span>
@@ -732,148 +765,108 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
         </div>
 
         {/* ── Right panel: Properties ──────────────────────────────────────── */}
-        <aside className="w-[250px] border-l border-gray-200 bg-white flex flex-col overflow-y-auto flex-shrink-0">
+        <aside className="w-[286px] border-l border-purple-100 bg-white flex flex-col overflow-y-auto flex-shrink-0">
+          <div className="px-4 pt-4 pb-3 border-b border-purple-100">
+            <h3 className="text-[13px] font-semibold text-slate-800">Properties</h3>
+          </div>
 
-          {/* Transform */}
-          <div className="px-4 pt-4 pb-3 border-b border-gray-100">
-            {sel && selectedElement ? (
-              <>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[12px] font-semibold text-gray-700 truncate">{fieldLabel(selectedElement)}</span>
-                  <button onClick={() => removeField(selectedElement)} title="Remove" className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-gray-300 hover:text-red-500 transition-colors shrink-0">
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {([['X', 'x'], ['Y', 'y'], ['W', 'w'], ['H', 'h']] as const).map(([label, field]) => (
-                    <div key={field}>
-                      <div className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1">{label} (px)</div>
-                      <input
-                        type="number"
-                        value={Math.round((sel as any)[field] ?? 0)}
-                        min={field === 'w' || field === 'h' ? 12 : 0}
-                        onChange={(event) => {
-                          const value = event.currentTarget.valueAsNumber
-                          if (!Number.isFinite(value)) return
-
-                          if (field === 'w') {
-                            patchElement(selectedElement, {
-                              w: Math.round(clamp(value, 20, cardWidth)),
-                              x: Math.round(
-                                clamp(sel.x, 0, cardWidth - clamp(value, 20, cardWidth)),
-                              ),
-                            })
-                          } else if (field === 'h') {
-                            patchElement(selectedElement, {
-                              h: Math.round(clamp(value, 12, cardHeight)),
-                              y: Math.round(
-                                clamp(sel.y, 0, cardHeight - clamp(value, 12, cardHeight)),
-                              ),
-                            })
-                          } else {
-                            const maximum =
-                              field === 'x'
-                                ? cardWidth - sel.w
-                                : cardHeight - sel.h
-
-                            patchElement(selectedElement, {
-                              [field]: Math.round(clamp(value, 0, maximum)),
-                            })
-                          }
-                        }}
-                        className="w-full text-[12px] border border-gray-200 rounded-lg px-2 py-1.5 bg-gray-50 outline-none focus:border-blue-400"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                {isLayoutTextField(selectedElement) && (
-                  <div className="mt-3 space-y-2">
-                    <div>
-                      <div className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Font Size ({(sel as any).fontSize ?? 16}px)</div>
-                      <input type="range" min="8" max="72" value={(sel as any).fontSize ?? 16} onChange={(e) => updateProp('fontSize', +e.target.value)} className="w-full accent-blue-600" />
-                    </div>
-                    <div>
-                      <div className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Color</div>
-                      <input type="color" value={(sel as any).color ?? '#000000'} onChange={(e) => updateProp('color', e.target.value)} className="w-full h-8 rounded cursor-pointer border border-gray-200" />
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="py-4 text-center text-[12px] text-gray-400">
-                <p>No element selected</p>
-                <p className="text-[11px] mt-1 text-gray-300">Click an element on the canvas</p>
+          {sel && selectedElement ? <>
+            <section className="px-4 py-3 border-b border-purple-100">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="truncate text-[12px] font-semibold text-slate-800">{fieldLabel(selectedElement)}</span>
+                <button onClick={() => removeField(selectedElement)} title="Remove field" className="rounded-md border border-red-100 p-1.5 text-red-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>
               </div>
-            )}
-          </div>
-
-          {/* Typography */}
-          <div className="px-4 py-3 border-b border-gray-100">
-            <div className="flex items-center gap-2 mb-3">
-              <Type size={13} className="text-gray-500" />
-              <span className="text-[12px] font-semibold text-gray-700">Typography</span>
-            </div>
-            <div className="flex items-center gap-1">
-              {[Bold, Italic, AlignLeft, AlignCenter].map((Icon, i) => (
-                <button key={i} className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500 transition-colors">
-                  <Icon size={13} />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Canvas settings */}
-          <div className="px-4 py-3 border-b border-gray-100">
-            <span className="text-[12px] font-semibold text-gray-700 block mb-3">Canvas</span>
-            <div className="space-y-1.5 mb-3">
-              {presets.map((p) => (
-                <button key={p.label} onClick={() => { setCardWidth(p.width); setCardHeight(p.height) }}
-                  className="w-full text-left text-[11px] bg-gray-50 border border-gray-200 hover:border-blue-300 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors">
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {([['Width', cardWidth, setCardWidth], ['Height', cardHeight, setCardHeight]] as const).map(([label, val, setter]) => (
-                <div key={label as string}>
-                  <div className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1">{label as string}</div>
-                  <input type="number" value={val as number} onChange={(e) => (setter as (n: number) => void)(+e.target.value)}
-                    className="w-full text-[12px] border border-gray-200 rounded-lg px-2 py-1.5 bg-gray-50 outline-none focus:border-blue-400" />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Layers */}
-          <div className="px-4 py-3 flex-1">
-            <div className="flex items-center gap-2 mb-3">
-              <Layers size={13} className="text-gray-500" />
-              <span className="text-[12px] font-semibold text-gray-700">Layers ({activeFields.length})</span>
-            </div>
-            {activeFields.length === 0 ? (
-              <p className="text-[11px] text-gray-300 italic">No fields added yet</p>
-            ) : (
-              <div className="space-y-1">
-                {[...activeFields].reverse().map((key) => (
-                  <div key={key} onClick={() => setSelectedElement(key)}
-                    className={cn(
-                      'flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer transition-colors',
-                      selectedElement === key ? 'bg-blue-50 border border-blue-200' : 'hover:bg-gray-50 border border-transparent',
-                    )}>
-                    <span className={cn('text-[12px] flex-1 truncate', selectedElement === key ? 'text-blue-700 font-medium' : 'text-gray-600')}>
-                      {fieldLabel(key)}
-                    </span>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button className="w-5 h-5 flex items-center justify-center rounded hover:bg-gray-200 text-gray-300 transition-colors"><ChevronUp size={10} /></button>
-                      <button className="w-5 h-5 flex items-center justify-center rounded hover:bg-gray-200 text-gray-300 transition-colors"><ChevronDown size={10} /></button>
-                      <button className="w-5 h-5 flex items-center justify-center rounded hover:bg-gray-200 text-gray-300 transition-colors"><Lock size={10} /></button>
-                    </div>
-                  </div>
+              <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Position and size</h4>
+              <div className="grid grid-cols-2 gap-2">
+                {([['Left', 'x'], ['Top', 'y'], ['Width', 'w'], ['Height', 'h']] as const).map(([label, field]) => (
+                  <label key={field} className="block">
+                    <span className="mb-1 block text-[9px] text-slate-400">{label}</span>
+                    <input type="number" value={Math.round(sel[field])} min={field === 'w' || field === 'h' ? 12 : 0}
+                      onChange={(event) => {
+                        const value = event.currentTarget.valueAsNumber
+                        if (!Number.isFinite(value)) return
+                        if (field === 'w') {
+                          const width = Math.round(clamp(value, 20, cardWidth))
+                          patchElement(selectedElement, { w: width, x: Math.round(clamp(sel.x, 0, cardWidth - width)) })
+                        } else if (field === 'h') {
+                          const height = Math.round(clamp(value, 12, cardHeight))
+                          patchElement(selectedElement, { h: height, y: Math.round(clamp(sel.y, 0, cardHeight - height)) })
+                        } else {
+                          const max = field === 'x' ? cardWidth - sel.w : cardHeight - sel.h
+                          patchElement(selectedElement, { [field]: Math.round(clamp(value, 0, max)) })
+                        }
+                      }}
+                      className="w-full rounded-md border border-purple-100 bg-white px-2 py-1.5 text-[10px] outline-none focus:border-purple-400" />
+                  </label>
                 ))}
               </div>
-            )}
-          </div>
+            </section>
+
+            {isLayoutTextField(selectedElement) && <section className="px-4 py-3 border-b border-purple-100">
+              <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Text</h4>
+              <div className="grid grid-cols-[1fr_70px] gap-2">
+                <label className="block text-[9px] text-slate-400">Font
+                  <select value={sel.fontFamily ?? 'Inter'} onChange={(e) => updateProp('fontFamily', e.target.value)} className="mt-1 w-full rounded-md border border-purple-100 bg-white px-2 py-1.5 text-[10px] text-slate-700 outline-none focus:border-purple-400">
+                    {['Inter', 'Arial', 'Roboto', 'Georgia', 'Times New Roman', 'Courier New'].map((font) => <option key={font} value={font}>{font}</option>)}
+                  </select>
+                </label>
+                <label className="block text-[9px] text-slate-400">Size (px)
+                  <input type="number" min="6" max="120" value={sel.fontSize ?? 16} onChange={(e) => updateProp('fontSize', clamp(+e.target.value || 6, 6, 120))} className="mt-1 w-full rounded-md border border-purple-100 px-2 py-1.5 text-[10px] text-slate-700 outline-none focus:border-purple-400" />
+                </label>
+              </div>
+
+              <div className="mt-2 flex items-center gap-1">
+                {([{ prop: 'bold', icon: Bold, label: 'Bold' }, { prop: 'italic', icon: Italic, label: 'Italic' }, { prop: 'underline', icon: Underline, label: 'Underline' }] as const).map(({ prop, icon: Icon, label }) => (
+                  <button key={prop} type="button" aria-label={label} aria-pressed={Boolean(sel[prop])} onClick={() => updateProp(prop, !sel[prop])} className={cn('flex h-7 w-7 items-center justify-center rounded border transition-colors', sel[prop] ? 'border-purple-200 bg-purple-100 text-purple-800' : 'border-slate-100 text-slate-500 hover:bg-purple-50')}><Icon size={12} /></button>
+                ))}
+                <span className="mx-1 h-5 w-px bg-slate-200" />
+                {([{ value: 'left', icon: AlignLeft }, { value: 'center', icon: AlignCenter }, { value: 'right', icon: AlignRight }] as const).map(({ value, icon: Icon }) => (
+                  <button key={value} type="button" aria-label={`Align ${value}`} aria-pressed={(sel.textAlign ?? 'left') === value} onClick={() => updateProp('textAlign', value)} className={cn('flex h-7 w-7 items-center justify-center rounded border transition-colors', (sel.textAlign ?? 'left') === value ? 'border-purple-200 bg-purple-100 text-purple-800' : 'border-slate-100 text-slate-500 hover:bg-purple-50')}><Icon size={12} /></button>
+                ))}
+                <label title="Font color" className="ml-auto flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-slate-100 p-1">
+                  <input type="color" value={sel.color ?? '#000000'} onChange={(e) => updateProp('color', e.target.value)} className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0" />
+                </label>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <label className="text-[9px] text-slate-400">Letter spacing
+                  <input type="number" step="0.1" value={sel.letterSpacing ?? 0} onChange={(e) => updateProp('letterSpacing', +e.target.value || 0)} className="mt-1 w-full rounded-md border border-purple-100 px-1.5 py-1.5 text-[10px] text-slate-700" />
+                </label>
+                <label className="text-[9px] text-slate-400">Line height
+                  <input type="number" min="0.5" max="3" step="0.05" value={sel.lineHeight ?? 1.15} onChange={(e) => updateProp('lineHeight', clamp(+e.target.value || 1.15, 0.5, 3))} className="mt-1 w-full rounded-md border border-purple-100 px-1.5 py-1.5 text-[10px] text-slate-700" />
+                </label>
+                <label className="text-[9px] text-slate-400">Opacity
+                  <input type="number" min="0" max="100" value={Math.round((sel.opacity ?? 1) * 100)} onChange={(e) => updateProp('opacity', clamp(+e.target.value || 0, 0, 100) / 100)} className="mt-1 w-full rounded-md border border-purple-100 px-1.5 py-1.5 text-[10px] text-slate-700" />
+                </label>
+              </div>
+            </section>}
+          </> : <div className="mx-4 my-4 rounded-lg border border-purple-100 bg-[#faf8ff] px-4 py-6 text-center">
+            <Type size={18} className="mx-auto mb-2 text-purple-300" />
+            <p className="text-[10px] font-semibold text-purple-800">Select a field to edit it</p>
+            <p className="mt-1 text-[9px] leading-4 text-slate-400">Click a field on the card or in this side list.</p>
+          </div>}
+
+          <section className="px-4 py-3 border-b border-purple-100">
+            <div className="mb-2 flex items-center gap-2"><Layers size={12} className="text-purple-600" /><h4 className="text-[10px] font-semibold text-slate-700">Layers</h4></div>
+            {activeFields.length === 0 ? <p className="text-[10px] text-slate-400">No fields on this side</p> : <div className="space-y-1">
+              {[...activeFields].reverse().map((key) => <div key={key} onClick={() => setSelectedElement(key)} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5', selectedElement === key ? 'border-purple-200 bg-purple-50' : 'border-transparent hover:bg-slate-50')}>
+                <span className={cn('min-w-0 flex-1 truncate text-[10px]', selectedElement === key ? 'font-medium text-purple-800' : 'text-slate-600')}>{fieldLabel(key)}</span>
+                <button aria-label={`Remove ${fieldLabel(key)}`} onClick={(e) => { e.stopPropagation(); removeField(key) }} className="text-slate-300 hover:text-red-500"><X size={11} /></button>
+              </div>)}
+            </div>}
+          </section>
+
+          <section className="px-4 py-3">
+            <h4 className="mb-1 text-[10px] font-semibold text-slate-700">Card size</h4>
+            <p className="mb-2 text-[9px] text-slate-400">Same for front and back</p>
+            <select value={`${cardWidth}x${cardHeight}`} onChange={(e) => {
+              const preset = presets.find((item) => `${item.width}x${item.height}` === e.target.value)
+              if (preset) { setCardWidth(preset.width); setCardHeight(preset.height) }
+            }} className="w-full rounded-md border border-purple-100 bg-white px-2 py-2 text-[10px] text-slate-700 outline-none focus:border-purple-400">
+              {presets.map((preset) => <option key={preset.label} value={`${preset.width}x${preset.height}`}>{preset.label}</option>)}
+              {!presets.some((preset) => preset.width === cardWidth && preset.height === cardHeight) && <option value={`${cardWidth}x${cardHeight}`}>{cardWidth}×{cardHeight} custom</option>}
+            </select>
+          </section>
         </aside>
       </div>
     </div>

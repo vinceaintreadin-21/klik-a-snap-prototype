@@ -271,17 +271,9 @@ export default function NewOrderPage() {
         <div className="flex flex-col min-h-full">
             {/* Header */}
             <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                <nav className="flex items-center gap-1.5 text-[12px] mb-3">
-                    <span className="text-[#9ba3af]">Institution</span>
-                    <ChevronRight size={11} className="text-[#c8cbd9]" />
-                    <button onClick={() => navigate('/client/orders')} className="text-[#9ba3af] hover:text-[#7e22ce]">Orders</button>
-                    <ChevronRight size={11} className="text-[#c8cbd9]" />
-                    <span className="text-[#374151] font-medium">New Order</span>
-                </nav>
                 <div className="flex items-center justify-between">
                     <div>
                         <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">New Order</h1>
-                        <p className="text-[14px] text-[#64748b] mt-1">Upload your student list, review data, and generate QR codes.</p>
                     </div>
                     <button onClick={() => navigate('/client/orders')}
                         className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#e2e8f0] text-[13px] text-[#64748b] hover:bg-[#f8fafc] transition-colors">
@@ -559,9 +551,6 @@ export default function NewOrderPage() {
                             </div>
                             <div className="text-center">
                                 <h3 className="text-[22px] font-bold text-[#0b1c30]">Order Created!</h3>
-                                <p className="text-[14px] text-[#64748b] mt-1.5 leading-5">
-                                    {validRows.length} student records have been submitted. QR codes are ready to download.
-                                </p>
                             </div>
                             <div className="w-full bg-[#f8fafc] border border-[#f1f5f9] rounded-xl px-5 py-4 flex flex-col gap-2.5">
                                 {[

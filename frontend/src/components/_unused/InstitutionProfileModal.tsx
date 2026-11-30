@@ -146,7 +146,7 @@ const InstitutionProfileModal = ({ onClose }: Props) => {
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="text-lg font-black text-gray-900">My Institution Profile</h2>
+          <h2 className="text-lg font-black text-gray-900">My Client Profile</h2>
           {profile && (
             <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-md">
               Status: {profile.status}
@@ -178,7 +178,7 @@ const InstitutionProfileModal = ({ onClose }: Props) => {
         ) : tab === 'profile' ? (
           <div className="px-6 py-5 space-y-4">
             <div>
-              <label className="block text-xs font-bold text-gray-600 mb-1">Institution Name</label>
+              <label className="block text-xs font-bold text-gray-600 mb-1">Client Name</label>
               <input value={name} onChange={e => setName(e.target.value)}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" />
             </div>

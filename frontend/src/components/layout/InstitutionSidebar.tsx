@@ -32,7 +32,7 @@ export default function InstitutionSidebar(toggleProps: SidebarToggleProps) {
         <CollapsibleSidebar
             {...toggleProps}
             brand="QueueBits"
-            role="Institution"
+            role="Client"
         >
             {/* Nav */}
             <nav className="flex-1 px-2 py-4 space-y-0.5 overflow-y-auto">

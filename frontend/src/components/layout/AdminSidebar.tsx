@@ -13,7 +13,7 @@ type AdminView = 'dashboard' | 'orders' | 'institutions' | 'operators' | 'analyt
 const NAV_ITEMS: { key: AdminView; icon: React.ElementType; label: string; path: string; badge?: number }[] = [
   { key: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard',    path: '/admin/dashboard'    },
   { key: 'orders',       icon: ShoppingBag,     label: 'Orders',       path: '/admin/orders'       },
-  { key: 'institutions', icon: Building2,       label: 'Institutions', path: '/admin/institutions' },
+  { key: 'institutions', icon: Building2,       label: 'Clients', path: '/admin/institutions' },
   { key: 'operators',    icon: Users,           label: 'Operators',    path: '/admin/operators'    },
   { key: 'analytics',    icon: BarChart2,       label: 'Analytics',    path: '/admin/analytics'    },
 ]

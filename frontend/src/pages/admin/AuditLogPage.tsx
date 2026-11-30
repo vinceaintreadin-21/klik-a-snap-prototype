@@ -1,5 +1,4 @@
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   ChevronRight, ChevronLeft, SlidersHorizontal,
   ChevronDown, CalendarDays, RefreshCw,
@@ -45,7 +44,6 @@ function Pager({ total, page, onPage }: { total: number; page: number; onPage: (
 // ── Page ───────────────────────────────────────────────────────────────────────
 
 const AuditLogPage = () => {
-  const navigate = useNavigate()
   const [search,      setSearch]      = useState('')
   const [actionF,     setActionF]     = useState('')
   const [targetModel, setTargetModel] = useState('')
@@ -83,19 +81,7 @@ const AuditLogPage = () => {
 
       {/* Header */}
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-1.5 text-[12px]">
-          <button onClick={() => navigate('/admin/dashboard')} className="text-[#64748b] hover:text-[#7e22ce] transition-colors">
-            Dashboard
-          </button>
-          <ChevronRight size={10} className="text-[#94a3b8]" />
-          <span className="text-[#64748b]">Logs</span>
-          <ChevronRight size={10} className="text-[#94a3b8]" />
-          <span className="text-[#7e22ce] font-medium">Audit Log</span>
-        </div>
         <h1 className="text-[24px] font-bold text-[#0b1c30] tracking-tight">Audit Log</h1>
-        <p className="text-[13px] text-[#64748b]">
-          Permanent record of all admin actions — overrides, assignments, and account changes.
-        </p>
       </div>
 
       {/* Summary pill */}
@@ -218,14 +204,14 @@ const AuditLogPage = () => {
                           <div className="flex items-center gap-2">
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: aColor }} />
                             <span className="text-[13px] text-[#0b1c30]">
-                              {log.action.replace(/_/g, ' ')}
+                              {log.action.replace(/INSTITUTION/g, 'CLIENT').replace(/_/g, ' ')}
                             </span>
                           </div>
                         </td>
                         <td className="px-4 py-4">
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium"
                             style={{ background: mBadge.bg, color: mBadge.text }}>
-                            {log.target_model}
+                            {log.target_model === 'Institution' ? 'Client' : log.target_model}
                           </span>
                         </td>
                         <td className="px-4 py-4">

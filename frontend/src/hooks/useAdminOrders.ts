@@ -8,9 +8,11 @@ export interface AdminOrder {
     school_name: string 
     batch_name: string 
     student_count: number 
+    processed_count?: number
     status: string 
     deadline: string 
     created_at: string 
+    completed_at?: string | null
     institution_id: number 
     institution__name: string 
     assigned_operator__username: string | null 

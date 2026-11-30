@@ -56,7 +56,6 @@ export default function Login() {
         <div className="text-center">
           <QueueBitsLogo className="mx-auto size-20 object-contain" />
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-800">QueueBits</h1>
-          <p className="mt-1 text-xs text-slate-500">Log in to access your portal</p>
         </div>
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

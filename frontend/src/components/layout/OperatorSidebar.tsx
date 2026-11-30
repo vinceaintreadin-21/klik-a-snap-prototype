@@ -18,12 +18,12 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard',      icon: LayoutDashboard, label: 'Order Dashboard',     path: '/operator/dashboard'      },
-  { key: 'layout-builder', icon: LayoutTemplate,  label: 'Layout Builder',path: '/operator/layout-builder' },
-  { key: 'batch-upload',   icon: Upload,          label: 'Batch Upload',  path: '/operator/batch-upload'   },
-  { key: 'pipeline',       icon: GitBranch,       label: 'Pipeline',      path: '/operator/pipeline'       },
-  { key: 'manual-review',  icon: ClipboardCheck,  label: 'Manual Review', path: '/operator/manual-review' },
-  { key: 'proofing',       icon: FileCheck,       label: 'Proofing',      path: '/operator/proofing'       },
-  { key: 'export',         icon: Printer,         label: 'Export',        path: '/operator/export'         },
+  { key: 'layout-builder', icon: LayoutTemplate,  label: 'ID Layout Builder',   path: '/operator/layout-builder' },
+  { key: 'batch-upload',   icon: Upload,          label: 'Batch Upload',        path: '/operator/batch-upload'   },
+  { key: 'pipeline',       icon: GitBranch,       label: 'Pipeline',            path: '/operator/pipeline'       },
+  { key: 'manual-review',  icon: ClipboardCheck,  label: 'Manual Review',       path: '/operator/manual-review' },
+  { key: 'proofing',       icon: FileCheck,       label: 'Proofing',            path: '/operator/proofing'       },
+  { key: 'export',         icon: Printer,         label: 'Export',              path: '/operator/export'         },
 ]
 
 export default function OperatorSidebar(toggleProps: SidebarToggleProps) {

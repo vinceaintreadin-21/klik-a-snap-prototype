@@ -1,10 +1,9 @@
 import { useState, useMemo, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
-  Plus, Search, ChevronDown, ChevronRight, ChevronLeft,
-  List, LayoutGrid, Eye, Pencil, Ban, CheckCircle2,
-  AlertTriangle, X, Building2, Filter, RefreshCw,
-  CheckCircle, Upload,
+  Plus, Search, ChevronLeft,
+  List, LayoutGrid, Ban, CheckCircle2,
+  AlertTriangle, X, Building2, RefreshCw, MoreVertical,
+  Upload,
 } from 'lucide-react'
 import { 
   type InstitutionStatus,
@@ -14,6 +13,7 @@ import {
   useUpdateInstitution,
 } from '../../hooks/useInstitutions'
 import { cn } from '../../lib/utils'
+import { useAdminOrders } from '../../hooks/useAdminOrders'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -61,10 +61,10 @@ function TablePager({ total, page, totalPages, onPage }: {
   const pages   = Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1)
   if (total === 0) return null
   return (
-    <div className="bg-[#f8fafc] border-t border-[#f1f5f9] flex items-center justify-between px-6 py-4">
+    <div className="rounded-xl border border-[#eee9f7] bg-white flex items-center justify-between px-3 py-2.5">
       <span className="text-[12px] text-[#434655]">
         Showing <span className="text-[#0b1c30]">{from}–{showing}</span> of{' '}
-        <span className="text-[#0b1c30]">{total}</span> institutions
+        <span className="text-[#0b1c30]">{total}</span> clients
       </span>
       <div className="flex items-center gap-1.5">
         <button onClick={() => onPage(Math.max(1, page - 1))} disabled={page === 1}
@@ -81,7 +81,6 @@ function TablePager({ total, page, totalPages, onPage }: {
         {totalPages > 5 && <span className="w-8 h-8 flex items-center justify-center text-[13px] text-[#434655]">…</span>}
         <button onClick={() => onPage(Math.min(totalPages, page + 1))} disabled={page === totalPages}
           className="w-8 h-8 flex items-center justify-center rounded border border-[#e2e8f0] disabled:opacity-40 hover:bg-white transition-colors">
-          <ChevronRight size={12} className="text-[#434655]" />
         </button>
       </div>
     </div>
@@ -116,7 +115,7 @@ function AccountStatusModal({
               : <CheckCircle2 size={26} className="text-[#166534]" />}
           </div>
           <h3 className="text-[18px] font-bold text-[#0b1c30] mb-2">
-            {isSuspend ? 'Institution Suspended' : 'Institution Activated'}
+            {isSuspend ? 'Client Suspended' : 'Client Activated'}
           </h3>
           <p className="text-[14px] text-[#64748b] leading-6 mb-6">
             {isSuspend
@@ -147,7 +146,7 @@ function AccountStatusModal({
             </div>
             <div>
               <h2 className="text-[18px] font-bold text-[#0b1c30]">
-                {isSuspend ? 'Suspend Institution' : 'Activate Institution'}
+                {isSuspend ? 'Suspend Client' : 'Activate Client'}
               </h2>
               <p className="text-[13px] text-[#64748b] mt-0.5">
                 {isSuspend
@@ -161,7 +160,7 @@ function AccountStatusModal({
           </button>
         </div>
 
-        {/* Institution card */}
+        {/* Client card */}
         <div className="mx-6 mb-4 flex items-center gap-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl px-4 py-3">
           <div className="w-10 h-10 rounded-lg bg-[#f3e8ff] flex items-center justify-center shrink-0">
             <Building2 size={18} className="text-[#7e22ce]" />
@@ -181,7 +180,7 @@ function AccountStatusModal({
           <p className={cn('text-[13px] leading-5', isSuspend ? 'text-[#92400e]' : 'text-[#166534]')}>
             {isSuspend
               ? 'Suspension is temporary. Orders, subject records and assets will not be deleted.'
-              : 'The institution will regain full access and can log in and place new orders immediately.'}
+              : 'The client will regain full access and can log in and place new orders immediately.'}
           </p>
         </div>
 
@@ -223,7 +222,7 @@ function AccountStatusModal({
               {loading
                 ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 : isSuspend ? <Ban size={14} /> : <CheckCircle2 size={14} />}
-              {loading ? 'Saving…' : isSuspend ? 'Suspend Institution' : 'Activate Institution'}
+              {loading ? 'Saving…' : isSuspend ? 'Suspend Client' : 'Activate Client'}
             </button>
           </div>
         </div>
@@ -232,7 +231,7 @@ function AccountStatusModal({
   )
 }
 
-// ── Create Institution Modal ───────────────────────────────────────────────────
+// ── Register Client Modal ──────────────────────────────────────────────────────
 
 function CreateInstitutionModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { createInstitution, loading, error } = useCreateInstitution()
@@ -267,7 +266,7 @@ function CreateInstitutionModal({ onClose, onSuccess }: { onClose: () => void; o
   }
 
   const fields: { name: keyof typeof form; label: string; type: string; required?: boolean }[] = [
-    { name: 'name',           label: 'Institution Name', type: 'text',  required: true },
+    { name: 'name',           label: 'Client Name', type: 'text',  required: true },
     { name: 'username',       label: 'Username',         type: 'text',  required: true },
     { name: 'email',          label: 'Contact Email',    type: 'email', required: true },
     { name: 'contact_person', label: 'Contact Person',   type: 'text',  required: true },
@@ -286,7 +285,7 @@ function CreateInstitutionModal({ onClose, onSuccess }: { onClose: () => void; o
               <Building2 size={16} className="text-[#7e22ce]" />
             </div>
             <div>
-              <h2 className="text-[18px] font-bold text-[#0b1c30]">Add Institution</h2>
+              <h2 className="text-[18px] font-bold text-[#0b1c30]">Register Client</h2>
               <p className="text-[12px] text-[#64748b] mt-0.5">An activation email will be sent to the contact</p>
             </div>
           </div>
@@ -313,7 +312,7 @@ function CreateInstitutionModal({ onClose, onSuccess }: { onClose: () => void; o
               )}
               <div className="min-w-0">
                 <div className="text-[13px] font-medium text-[#0b1c30]">
-                  {logoFile ? logoFile.name : 'Upload institution logo'}
+                  {logoFile ? logoFile.name : 'Upload client logo'}
                 </div>
                 <div className="text-[11px] text-[#94a3b8]">PNG, JPG up to 5MB</div>
               </div>
@@ -400,7 +399,7 @@ function CreateInstitutionModal({ onClose, onSuccess }: { onClose: () => void; o
               className="px-5 py-2 rounded-lg bg-[#7e22ce] text-white text-[14px] font-semibold hover:bg-[#6b21a8] disabled:opacity-40 transition-colors flex items-center gap-2">
               {loading
                 ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Creating…</>
-                : <><Building2 size={14} /> Add Institution</>}
+                : <><Building2 size={14} /> Register Client</>}
             </button>
           </div>
         </form>
@@ -425,46 +424,60 @@ function InstitutionCleanupStatus({ inst }: { inst: Institution }) {
   )
 }
 
-function InstitutionActions({ inst, onActivate, onSuspend, onDeactivate, disabled = false }: {
+function ClientActionsMenu({ inst, onActivate, onSuspend, onDeactivate, onView, disabled = false }: {
   inst: Institution
   onActivate: (inst: Institution) => void
   onSuspend: (inst: Institution) => void
   onDeactivate: (inst: Institution) => void
+  onView: (inst: Institution) => void
   disabled?: boolean
 }) {
-  if (inst.status === 'DEACTIVATED') {
-    return inst.cleanup_status === 'FAILED' ? (
-      <button type="button" disabled={disabled} onClick={() => onDeactivate(inst)}
-        className="rounded-lg px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
-        Retry cleanup
-      </button>
-    ) : null
-  }
+  const [open, setOpen] = useState(false)
   return (
-    <>
-      {inst.status === 'ACTIVE' ? (
-        <button type="button" disabled={disabled} onClick={() => onSuspend(inst)} title="Suspend"
-          className="rounded-lg px-2 py-1 text-xs text-orange-700 hover:bg-orange-50 disabled:opacity-50">
-          Suspend
-        </button>
-      ) : (
-        <button type="button" disabled={disabled} onClick={() => onActivate(inst)} title="Activate"
-          className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-green-700 hover:bg-green-50 disabled:opacity-50">
-          <CheckCircle size={13} /> Activate
-        </button>
-      )}
-      <button type="button" disabled={disabled} onClick={() => onDeactivate(inst)}
-        className="rounded-lg px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
-        Deactivate
+    <div className="relative">
+      <button type="button" aria-label={`More actions for ${inst.name}`} aria-expanded={open} disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+        className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50">
+        <MoreVertical size={14} />
       </button>
-    </>
+      {open && <>
+        <button aria-label="Close client actions" className="fixed inset-0 z-10 cursor-default" onClick={() => setOpen(false)} />
+        <div className="absolute right-0 top-8 z-20 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+          <button onClick={() => { setOpen(false); onView(inst) }} className="w-full rounded-md px-2.5 py-2 text-left text-[11px] text-slate-700 hover:bg-slate-50">View Details</button>
+          {inst.status !== 'DEACTIVATED' && (inst.status === 'ACTIVE'
+            ? <button onClick={() => { setOpen(false); onSuspend(inst) }} disabled={disabled} className="w-full rounded-md px-2.5 py-2 text-left text-[11px] text-slate-700 hover:bg-slate-50">Suspend</button>
+            : <button onClick={() => { setOpen(false); onActivate(inst) }} disabled={disabled} className="w-full rounded-md px-2.5 py-2 text-left text-[11px] text-green-700 hover:bg-green-50">Reactivate</button>)}
+          {inst.status === 'DEACTIVATED' && inst.cleanup_status === 'FAILED'
+            ? <button onClick={() => { setOpen(false); onDeactivate(inst) }} disabled={disabled} className="w-full rounded-md px-2.5 py-2 text-left text-[11px] text-red-600 hover:bg-red-50">Retry Cleanup</button>
+            : inst.status !== 'DEACTIVATED' && <button onClick={() => { setOpen(false); onDeactivate(inst) }} disabled={disabled} className="w-full rounded-md px-2.5 py-2 text-left text-[11px] text-red-600 hover:bg-red-50">Deactivate</button>}
+        </div>
+      </>}
+    </div>
+  )
+}
+
+function ClientDetailsModal({ client, orderCount, onClose }: { client: Institution; orderCount: number; onClose: () => void }) {
+  const cfg = STATUS_CFG[client.status]
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button aria-label="Close client details" className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
+      <section role="dialog" aria-modal="true" aria-labelledby="client-details-title" className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between">
+          <div><p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Client details</p><h2 id="client-details-title" className="mt-1 text-xl font-bold text-slate-900">{client.name}</h2></div>
+          <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={16} /></button>
+        </div>
+        <div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-4"><span className="text-sm text-slate-600">Status</span><span className="rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: cfg.bg, color: cfg.text }}>{cfg.label}</span></div>
+        <dl className="mt-4 space-y-3 text-sm"><div><dt className="text-xs text-slate-500">Contact person</dt><dd className="font-medium text-slate-800">{client.contact_person}</dd></div><div><dt className="text-xs text-slate-500">Email</dt><dd className="font-medium text-slate-800">{client.contact_email}</dd></div><div><dt className="text-xs text-slate-500">Address</dt><dd className="font-medium text-slate-800">{client.address || '—'}</dd></div><div><dt className="text-xs text-slate-500">Orders</dt><dd className="font-medium text-slate-800">{orderCount} {orderCount === 1 ? 'order' : 'orders'}</dd></div></dl>
+        <div className="mt-6 flex justify-end"><button onClick={onClose} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">Close</button></div>
+      </section>
+    </div>
   )
 }
 
 // ── Grid card ──────────────────────────────────────────────────────────────────
 
 function InstitutionCard({
-  inst, selected, onToggle, onSuspend, onActivate, onDeactivate, disabled,
+  inst, selected, onToggle, onSuspend, onActivate, onDeactivate, onView, orderCount, disabled,
 }: {
   inst: Institution
   selected: boolean
@@ -472,39 +485,34 @@ function InstitutionCard({
   onSuspend: (i: Institution) => void
   onActivate: (i: Institution) => void
   onDeactivate: (i: Institution) => void
+  onView: (i: Institution) => void
+  orderCount: number
   disabled: boolean
 }) {
   const cfg = STATUS_CFG[inst.status]
+  const headerBg = inst.status === 'ACTIVE' ? '#f3e8ff' : cfg.bg
   return (
     <div className={cn(
-      'bg-white rounded-2xl border p-4 flex flex-col gap-3 transition-all hover:shadow-md cursor-default',
-      selected ? 'border-[#7e22ce] shadow-[0px_0px_0px_2px_rgba(0,74,198,0.12)]' : 'border-[#c3c6d7]',
+      'overflow-visible rounded-xl border bg-white transition-all hover:shadow-md cursor-default',
+      selected ? 'border-[#7e22ce] shadow-[0px_0px_0px_2px_rgba(126,34,206,0.14)]' : 'border-[#e2e8f0]',
     )}>
-      <div className="flex items-start gap-2.5">
-        <input type="checkbox" checked={selected} onChange={onToggle}
-          className="w-4 h-4 rounded border-[#c3c6d7] accent-[#7e22ce] cursor-pointer shrink-0 mt-0.5" />
-        <div className="w-9 h-9 rounded-lg bg-[#f3e8ff] flex items-center justify-center shrink-0">
-          {inst.logo_url
-            ? <img src={inst.logo_url} alt={inst.name} className="w-full h-full object-cover rounded-lg" />
-            : <Building2 size={16} className="text-[#7e22ce]" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold text-[#0b1c30] truncate">{inst.name}</div>
-          <div className="text-[11px] text-[#64748b] truncate">{inst.contact_person}</div>
-        </div>
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0"
-          style={{ background: cfg.bg, color: cfg.text }}>
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: cfg.dot }} />
-          {cfg.label}
-        </span>
+      <div className="flex h-8 items-center justify-between gap-2 rounded-t-xl px-2.5" style={{ background: headerBg }}>
+        <div className="flex items-center gap-1.5"><input aria-label={`Select ${inst.name}`} type="checkbox" checked={selected} onChange={onToggle} className="h-3 w-3 accent-violet-600" /><span className="text-[9px] font-bold text-slate-500">#{inst.id}</span></div>
+        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[8px] font-bold" style={{ background: cfg.bg, color: cfg.text }}><span className="h-1 w-1 rounded-full" style={{ background: cfg.dot }} />{cfg.label}</span>
       </div>
-      <InstitutionCleanupStatus inst={inst} />
-      <div className="text-[12px] text-[#64748b] truncate">{inst.contact_email}</div>
-      <div className="flex items-center justify-between pt-1 border-t border-gray-100">
-        <span className="text-[11px] text-[#94a3b8]">{new Date(inst.created_at).toLocaleDateString()}</span>
-        <div className="flex items-center gap-1">
-          <InstitutionActions inst={inst} onActivate={onActivate} onSuspend={onSuspend}
-            onDeactivate={onDeactivate} disabled={disabled} />
+      <div className="p-2.5">
+        <div className="flex min-h-[34px] items-start gap-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[9px] font-bold text-violet-700">{inst.logo_url ? <img src={inst.logo_url} alt="" className="h-full w-full object-cover" /> : inst.name.slice(0, 2).toUpperCase()}</div>
+          <div className="min-w-0"><p className="text-[10px] font-bold leading-4 text-slate-800">{inst.name}</p><p className="line-clamp-2 text-[8px] leading-3 text-slate-500">{inst.address || 'Address unavailable'}</p></div>
+        </div>
+        <div className="mt-1.5 grid grid-cols-[1fr_auto] gap-2 border-t border-slate-100 pt-1.5">
+          <div className="min-w-0"><p className="text-[7px] font-semibold uppercase tracking-wide text-slate-400">Contact person</p><p className="truncate text-[8px] font-semibold text-slate-700">{inst.contact_person}</p><p className="truncate text-[8px] text-slate-500">{inst.contact_email}</p></div>
+          <div className="text-right"><p className="text-[7px] font-semibold uppercase tracking-wide text-slate-400">Orders</p><p className="text-sm font-bold text-violet-700">{orderCount}</p></div>
+        </div>
+        <InstitutionCleanupStatus inst={inst} />
+        <div className="mt-2 flex items-center gap-1.5">
+          <button onClick={() => onView(inst)} className="h-7 flex-1 rounded-md bg-violet-600 px-2 text-[9px] font-bold text-white hover:bg-violet-700">View Client</button>
+          <ClientActionsMenu inst={inst} onActivate={onActivate} onSuspend={onSuspend} onDeactivate={onDeactivate} onView={onView} disabled={disabled} />
         </div>
       </div>
     </div>
@@ -514,14 +522,15 @@ function InstitutionCard({
 // ── Main page ──────────────────────────────────────────────────────────────────
 
 const InstitutionsPage = () => {
-  const navigate = useNavigate()
   const { institutions, loading, error, refetch } = useInstitutions()
+  const { orders: clientOrders } = useAdminOrders()
   const updateInst = useUpdateInstitution()
 
   const [modal, setModal]    = useState<ModalType>(null)
   const [selInst, setSelInst] = useState<Institution | null>(null)
   const [rowSel, setRowSel]  = useState<Set<number>>(new Set())
   const [view, setView]      = useState<'table' | 'grid'>('table')
+  const [viewClient, setViewClient] = useState<Institution | null>(null)
 
   // Filters
   const [search, setSearch]     = useState('')
@@ -560,8 +569,13 @@ const InstitutionsPage = () => {
 
   const totalCount    = list.length
   const activeCount   = list.filter((i) => i.status === 'ACTIVE').length
+  const inactiveCount = list.filter((i) => i.status === 'INACTIVE').length
   const suspendCount  = list.filter((i) => i.status === 'SUSPENDED').length
   const deactivatedCount = list.filter((i) => i.status === 'DEACTIVATED').length
+  const orderCounts = useMemo(() => clientOrders.reduce<Record<number, number>>((counts, order) => {
+    counts[order.institution_id] = (counts[order.institution_id] ?? 0) + 1
+    return counts
+  }, {}), [clientOrders])
 
   const handleSuspend = async (reason?: string): Promise<boolean> => {
     if (!selInst || updateInst.loading) return false
@@ -571,7 +585,7 @@ const InstitutionsPage = () => {
     })
     if (!result) return false
     await refetch()
-    toast('Institution suspended')
+    toast('Client suspended')
     return true
   }
 
@@ -580,7 +594,7 @@ const InstitutionsPage = () => {
     const result = await updateInst.updateInstitution(selInst.id, { status: 'ACTIVE' })
     if (!result) return false
     await refetch()
-    toast('Institution activated')
+    toast('Client reactivated')
     return true
   }
 
@@ -619,104 +633,58 @@ const InstitutionsPage = () => {
     if (!result) return
 
     if (result.cleanup_status === 'COMPLETED') {
-      toast('Institution deactivated. Orders, subjects and assets deleted.')
+      toast('Client deactivated. Orders, subjects and assets deleted.')
       setDeactivationTarget(null)
     }
   }
 
   return (
-    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
 
       {/* Page header */}
-      <div className="flex items-end justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-[12px]">
-            <button onClick={() => navigate('/admin/dashboard')} className="text-[#64748b] hover:text-[#7e22ce] transition-colors">
-              Dashboard
-            </button>
-            <ChevronRight size={10} className="text-[#94a3b8]" />
-            <span className="text-[#7e22ce] font-medium">Institutions</span>
-          </div>
-          <h1 className="text-[24px] font-bold text-[#0b1c30] tracking-tight">Institution Management</h1>
+          <div className="flex items-center gap-2"><h1 className="text-[22px] font-bold text-[#0b1c30] tracking-tight">Clients</h1><span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{totalCount} total</span></div>
         </div>
         <button
           onClick={() => setModal('create')}
           className="flex items-center gap-2 bg-[#7e22ce] text-white text-[14px] font-semibold px-5 py-2.5 rounded-lg hover:bg-[#6b21a8] transition-colors shadow-sm"
         >
           <Plus size={14} />
-          Register Institution
+          Register Client
         </button>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: 'Total Institutions', value: totalCount,   color: 'text-[#0b1c30]'  },
-          { label: 'Active',             value: activeCount,  color: 'text-[#047857]'  },
-          { label: 'Suspended',          value: suspendCount, color: 'text-[#c2410c]'  },
-          { label: 'Deactivated', value: deactivatedCount, color: 'text-red-700' },
-        ].map((s) => (
-          <div key={s.label} className="bg-white rounded-2xl border border-[#e2e8f0] p-5 shadow-sm">
-            <p className="text-[11px] font-bold text-[#64748b] uppercase tracking-wider mb-1.5">{s.label}</p>
-            <p className={cn('text-[32px] font-bold leading-none', s.color)}>{s.value}</p>
-          </div>
-        ))}
-      </div>
-
       {/* Filters + view toggle */}
-      <div className="bg-white border border-[#e2e8f0] rounded-xl shadow-sm">
-        <div className="flex items-center gap-3 p-4 flex-wrap">
-          <div className="relative flex-1 min-w-[240px]">
-            <Search size={13.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search institutions, contacts…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-9 pr-4 py-2.5 text-[14px] text-[#0b1c30] placeholder-[#94a3b8] focus:outline-none focus:border-[#7e22ce]"
-            />
+      <div className="rounded-xl border border-[#e9e3f5] bg-white p-2 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { label: 'All', value: '' as InstStatus | '', count: totalCount },
+              { label: 'Active', value: 'ACTIVE' as InstStatus, count: activeCount },
+              { label: 'Inactive', value: 'INACTIVE' as InstStatus, count: inactiveCount },
+              { label: 'Suspended', value: 'SUSPENDED' as InstStatus, count: suspendCount },
+              { label: 'Deactivated', value: 'DEACTIVATED' as InstStatus, count: deactivatedCount },
+            ].map((tab) => <button key={tab.label} onClick={() => setStatusF(tab.value)} aria-pressed={statusF === tab.value} className={cn('h-8 rounded-md border px-2.5 text-[10px] font-medium transition-colors', statusF === tab.value ? 'border-violet-200 bg-violet-100 text-violet-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')}>
+              {tab.label}<span className={cn('ml-1.5 rounded px-1 py-0.5 text-[8px]', statusF === tab.value ? 'bg-white/80' : 'bg-slate-100')}>{tab.count}</span>
+            </button>)}
           </div>
-
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#94a3b8] uppercase tracking-widest">
-            <Filter size={11} /> Status
+          <div className="relative ml-auto min-w-[170px] flex-1 sm:max-w-[240px]">
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="search" placeholder="Search clients…" aria-label="Search clients" value={search} onChange={(event) => setSearch(event.target.value)} className="h-8 w-full rounded-md border border-slate-200 pl-8 pr-2 text-[10px] outline-none placeholder:text-slate-400 focus:border-violet-400" />
           </div>
-          <div className="relative">
-            <select
-              value={statusF}
-              onChange={(e) => setStatusF(e.target.value as InstStatus | '')}
-              className="appearance-none bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-3 pr-8 py-2.5 text-[14px] text-[#0b1c30] cursor-pointer focus:outline-none focus:border-[#7e22ce]"
-            >
-              <option value="">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="DEACTIVATED">Deactivated</option>
-              <option value="SUSPENDED">Suspended</option>
-            </select>
-            <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7280] pointer-events-none" />
-          </div>
-
-          <button onClick={() => { setSearch(''); setStatusF('') }}
-            disabled={!search && !statusF}
-            className="text-[12px] font-semibold text-[#7e22ce] hover:underline disabled:opacity-30 disabled:no-underline">
-            Clear
-          </button>
-
-          <button onClick={() => refetch()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#e2e8f0] text-[13px] text-[#434655] hover:bg-gray-50 transition-colors">
-            <RefreshCw size={13} />
-          </button>
-
-          {/* View toggle */}
-          <div className="ml-auto flex items-center p-1 rounded-lg bg-[#f1f5f9]">
+          <button aria-label="Refresh clients" onClick={() => refetch()} className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50"><RefreshCw size={12} /></button>
+          {/* Keep the view toggle at its existing end-of-toolbar position. */}
+          <div className="flex items-center rounded-md bg-violet-50 p-0.5">
             <button onClick={() => setView('table')}
-              className={cn('w-8 h-8 flex items-center justify-center rounded transition-colors',
-                view === 'table' ? 'bg-white shadow-sm' : 'hover:bg-white/50')}>
-              <List size={16} className={view === 'table' ? 'text-[#7e22ce]' : 'text-[#94a3b8]'} />
+              className={cn('flex h-7 w-7 items-center justify-center rounded transition-colors',
+                view === 'table' ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-400 hover:bg-white/60')}>
+              <List size={13} />
             </button>
             <button onClick={() => setView('grid')}
-              className={cn('w-8 h-8 flex items-center justify-center rounded transition-colors',
-                view === 'grid' ? 'bg-white shadow-sm' : 'hover:bg-white/50')}>
-              <LayoutGrid size={16} className={view === 'grid' ? 'text-[#7e22ce]' : 'text-[#94a3b8]'} />
+              className={cn('flex h-7 w-7 items-center justify-center rounded transition-colors',
+                view === 'grid' ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-400 hover:bg-white/60')}>
+              <LayoutGrid size={13} />
             </button>
           </div>
         </div>
@@ -750,26 +718,25 @@ const InstitutionsPage = () => {
           {loading ? (
             <div className="py-14 flex flex-col items-center gap-3">
               <div className="w-8 h-8 border-2 border-[#7e22ce] border-t-transparent rounded-full animate-spin" />
-              <p className="text-[13px] text-[#64748b]">Loading institutions…</p>
+              <p className="text-[13px] text-[#64748b]">Loading clients…</p>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="py-14 text-center text-[14px] text-[#64748b]">No institutions found.</div>
+            <div className="py-14 text-center text-[14px] text-[#64748b]">No clients found.</div>
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] border-collapse">
+                <table className="w-full min-w-[760px] border-collapse">
                   <thead>
                     <tr className="bg-[#f8fafc] border-b border-[#f1f5f9]">
                       <th className="w-12 px-5 py-3">
                         <input type="checkbox" checked={allRowsSel} onChange={toggleAll}
                           className="w-4 h-4 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
                       </th>
-                      <th className="w-14 px-3 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Logo</th>
-                      <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Institution</th>
-                      <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Contact Person</th>
-                      <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Status</th>
-                      <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Created</th>
-                      <th className="text-right px-5 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Actions</th>
+                      <th className="text-left px-4 py-3 text-[9px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Client</th>
+                      <th className="text-left px-4 py-3 text-[9px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Status</th>
+                      <th className="text-left px-4 py-3 text-[9px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Contact Person</th>
+                      <th className="text-center px-4 py-3 text-[9px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Orders</th>
+                      <th className="text-right px-4 py-3 text-[9px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -777,53 +744,38 @@ const InstitutionsPage = () => {
                       const cfg    = STATUS_CFG[inst.status]
                       const isSel  = rowSel.has(inst.id)
                       return (
-                        <tr key={inst.id} className={cn('border-t border-[#f1f5f9] hover:bg-[#f8fafc] transition-colors', isSel && 'bg-[#f8fafc]')}>
-                          <td className="w-12 px-5 py-4">
+                        <tr key={inst.id} className={cn('border-t border-[#f1f5f9] hover:bg-[#faf8ff] transition-colors', isSel && 'bg-[#f8f4ff]')}>
+                          <td className="w-9 px-3 py-2.5">
                             <input type="checkbox" checked={isSel} onChange={() => toggleRow(inst.id)}
-                              className="w-4 h-4 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
+                              className="w-3.5 h-3.5 rounded border-[#cbd5e1] accent-[#7e22ce] cursor-pointer" />
                           </td>
-                          <td className="px-3 py-4">
-                            <div className="w-10 h-10 rounded-lg bg-[#f3e8ff] flex items-center justify-center overflow-hidden">
+                          <td className="px-4 py-2.5 min-w-[180px]">
+                            <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-full bg-[#f3e8ff] text-[9px] font-bold text-violet-700 flex items-center justify-center overflow-hidden shrink-0">
                               {inst.logo_url
-                                ? <img src={inst.logo_url} alt={inst.name} className="w-full h-full object-cover" />
-                                : <Building2 size={16} className="text-[#7e22ce]" />}
+                                ? <img src={inst.logo_url} alt="" className="w-full h-full object-cover" />
+                                : inst.name.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0"><div className="truncate text-[10px] font-semibold text-[#0b1c30]">{inst.name}</div><div className="max-w-[210px] truncate text-[8px] text-[#64748b]">{inst.address || '—'}</div></div>
                             </div>
                           </td>
-                          <td className="px-4 py-4 min-w-[200px]">
-                            <div className="text-[14px] font-semibold text-[#0b1c30]">{inst.name}</div>
-                            <div className="text-[12px] text-[#64748b] truncate max-w-[220px]">{inst.address || '—'}</div>
-                          </td>
-                          <td className="px-4 py-4 min-w-[160px]">
-                            <div className="text-[14px] text-[#0b1c30]">{inst.contact_person}</div>
-                            <div className="text-[12px] text-[#64748b]">{inst.contact_email}</div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                          <td className="px-4 py-2.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[8px] font-bold"
                               style={{ background: cfg.bg, color: cfg.text }}>
-                              <span className="w-1.5 h-1.5 rounded-full" style={{ background: cfg.dot }} />
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ background: cfg.dot }} />
                               {cfg.label}
                             </span>
-                            <InstitutionCleanupStatus inst={inst} />
+                            {inst.status === 'DEACTIVATED' && <InstitutionCleanupStatus inst={inst} />}
                           </td>
-                          <td className="px-4 py-4 whitespace-nowrap text-[13px] text-[#64748b]">
-                            {new Date(inst.created_at).toLocaleDateString()}
+                          <td className="px-4 py-2.5 min-w-[155px]">
+                            <div className="truncate text-[9px] font-medium text-[#0b1c30]">{inst.contact_person}</div>
+                            <div className="truncate text-[8px] text-[#64748b]">{inst.contact_email}</div>
                           </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center justify-end gap-1">
-                              <button title="Edit" className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors">
-                                <Pencil size={13.5} className="text-[#94a3b8]" />
-                              </button>
-                              <button title="View" className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors">
-                                <Eye size={13.5} className="text-[#94a3b8]" />
-                              </button>
-                              <div className="w-px h-4 bg-[#e2e8f0] mx-0.5" />
-                              <InstitutionActions
-                                inst={inst}
-                                onActivate={(i) => openModal('activate', i)}
-                                onSuspend={(i) => openModal('suspend', i)}
-                                onDeactivate={openDeactivation}
-                                disabled={updateInst.loading}
-                              />
+                          <td className="px-4 py-2.5 text-center text-[9px] text-slate-600">{orderCounts[inst.id] ?? 0} {orderCounts[inst.id] === 1 ? 'order' : 'orders'}</td>
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button onClick={() => setViewClient(inst)} className="whitespace-nowrap rounded-md bg-violet-600 px-2.5 py-1.5 text-[9px] font-semibold text-white hover:bg-violet-700">View Client</button>
+                              <ClientActionsMenu inst={inst} onActivate={(i) => openModal('activate', i)} onSuspend={(i) => openModal('suspend', i)} onDeactivate={openDeactivation} onView={setViewClient} disabled={updateInst.loading} />
                             </div>
                           </td>
                         </tr>
@@ -832,7 +784,6 @@ const InstitutionsPage = () => {
                   </tbody>
                 </table>
               </div>
-              <TablePager total={filtered.length} page={page} totalPages={totalPages} onPage={setPage} />
             </>
           )}
         </div>
@@ -840,11 +791,11 @@ const InstitutionsPage = () => {
 
       {/* Grid view */}
       {view === 'grid' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {loading ? (
-            <div className="col-span-3 py-14 text-center text-[13px] text-[#64748b]">Loading institutions…</div>
+            <div className="col-span-3 py-14 text-center text-[13px] text-[#64748b]">Loading clients…</div>
           ) : filtered.length === 0 ? (
-            <div className="col-span-3 py-14 text-center text-[13px] text-[#64748b]">No institutions found.</div>
+            <div className="col-span-3 py-14 text-center text-[13px] text-[#64748b]">No clients found.</div>
           ) : pageData.map((inst) => (
             <InstitutionCard
               key={inst.id}
@@ -854,17 +805,21 @@ const InstitutionsPage = () => {
               onSuspend={(i) => openModal('suspend', i)}
               onActivate={(i) => openModal('activate', i)}
               onDeactivate={openDeactivation}
+              onView={setViewClient}
+              orderCount={orderCounts[inst.id] ?? 0}
               disabled={updateInst.loading}
             />
           ))}
         </div>
       )}
 
+      {!loading && filtered.length > 0 && <TablePager total={filtered.length} page={page} totalPages={totalPages} onPage={setPage} />}
+
       {/* Modals */}
       {modal === 'create' && (
         <CreateInstitutionModal
           onClose={closeModal}
-          onSuccess={() => { refetch(); toast('Institution created'); closeModal() }}
+          onSuccess={() => { refetch(); toast('Client registered'); closeModal() }}
         />
       )}
 
@@ -889,6 +844,8 @@ const InstitutionsPage = () => {
           onClose={closeModal}
         />
       )}
+
+      {viewClient && <ClientDetailsModal client={viewClient} orderCount={orderCounts[viewClient.id] ?? 0} onClose={() => setViewClient(null)} />}
 
       {deactivationTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -938,7 +895,7 @@ const InstitutionsPage = () => {
                 disabled={updateInst.loading}
                 className="mt-1"
               />
-              I confirm permanent deletion of this institution’s orders,
+              I confirm permanent deletion of this client’s orders,
               subject records and assets.
             </label>
       

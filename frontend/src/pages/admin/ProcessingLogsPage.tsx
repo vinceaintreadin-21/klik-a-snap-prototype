@@ -1,5 +1,4 @@
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   ChevronRight, ChevronLeft, SlidersHorizontal,
   ChevronDown, CalendarDays, RefreshCw,
@@ -48,7 +47,6 @@ function Pager({ total, page, onPage }: { total: number; page: number; onPage: (
 // ── Page ───────────────────────────────────────────────────────────────────────
 
 const ProcessingLogsPage = () => {
-  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [level,  setLevel]  = useState('')
   const [from,   setFrom]   = useState('')
@@ -83,19 +81,7 @@ const ProcessingLogsPage = () => {
 
       {/* Header */}
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-1.5 text-[12px]">
-          <button onClick={() => navigate('/admin/dashboard')} className="text-[#64748b] hover:text-[#7e22ce] transition-colors">
-            Dashboard
-          </button>
-          <ChevronRight size={10} className="text-[#94a3b8]" />
-          <span className="text-[#64748b]">Logs</span>
-          <ChevronRight size={10} className="text-[#94a3b8]" />
-          <span className="text-[#7e22ce] font-medium">Processing Logs</span>
-        </div>
         <h1 className="text-[24px] font-bold text-[#0b1c30] tracking-tight">Processing Logs</h1>
-        <p className="text-[13px] text-[#64748b]">
-          Order processing events, errors, and system messages.
-        </p>
       </div>
 
       {/* Summary pills */}

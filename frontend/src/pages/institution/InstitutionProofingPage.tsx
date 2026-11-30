@@ -148,11 +148,6 @@ export default function InstitutionProofingPage() {
         return (
             <div className="flex flex-col min-h-full">
                 <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                    <nav className="flex items-center gap-1.5 text-[12px] mb-3">
-                        <span className="text-[#9ba3af]">Institution</span>
-                        <ChevronRight size={11} className="text-[#c8cbd9]" />
-                        <span className="text-[#374151] font-medium">Proofing & Approvals</span>
-                    </nav>
                     <div className="flex items-center gap-3">
                         <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Proofing & Approvals</h1>
                         <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">{proofingOrders.length} Orders</span>
@@ -160,7 +155,6 @@ export default function InstitutionProofingPage() {
                             <span className="bg-[#ffdad6] text-[#93000a] text-[11px] font-bold px-2.5 py-0.5 rounded-full">{proofingOrders.length} Pending</span>
                         )}
                     </div>
-                    <p className="text-[14px] text-[#64748b] mt-1">Review final ID card outputs and approve or request revisions before production.</p>
                 </div>
 
                 <div className="px-8 py-6 bg-[#f5f3ff] flex-1 flex flex-col gap-4">
@@ -266,15 +260,6 @@ export default function InstitutionProofingPage() {
 
             {/* Header */}
             <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                <nav className="flex items-center gap-1.5 text-[12px] mb-3">
-                    <span className="text-[#9ba3af]">Institution</span>
-                    <ChevronRight size={11} className="text-[#c8cbd9]" />
-                    <button onClick={() => setStage('orders')} disabled={approvingBatch} className="text-[#9ba3af] hover:text-[#7e22ce] transition-colors">
-                        Proofing & Approvals
-                    </button>
-                    <ChevronRight size={11} className="text-[#c8cbd9]" />
-                    <span className="text-[#374151] font-medium">#{order.id}</span>
-                </nav>
                 <div className="flex items-start justify-between">
                     <div className="flex items-start gap-3">
                         <button onClick={() => setStage('orders')} disabled={approvingBatch}
@@ -290,9 +275,6 @@ export default function InstitutionProofingPage() {
                                     {order.status}
                                 </span>
                             </div>
-                            <p className="text-[14px] text-[#64748b] mt-1">
-                                {order.batch_name} · {order.student_count} Students
-                            </p>
                         </div>
                     </div>
                     <div className="flex items-end flex-col gap-3">

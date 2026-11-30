@@ -272,8 +272,6 @@ export default function CoordinatorDashboardPage() {
 
     const nextUp = subjects.filter((s) => !s.is_photographed).slice(0, 3)
     const recent = subjects.filter((s) => s.is_photographed).slice(0, 4)
-    const activeOrder = orders.find((o) => o.id === selectedOrder)
-
     return (
         <div className="flex flex-col gap-0">
             {qrSubject && <CoordQRModal subject={qrSubject} onClose={() => setQrSubject(null)} />}
@@ -283,11 +281,6 @@ export default function CoordinatorDashboardPage() {
                 <h1 className="text-[22px] md:text-[24px] font-bold text-[#0b1c30] tracking-[-0.3px]">
                     Photo Day Dashboard
                 </h1>
-                {activeOrder && (
-                    <p className="text-[13px] md:text-[14px] text-[#64748b] mt-1">
-                        {activeOrder.school_name} · {activeOrder.batch_name}
-                    </p>
-                )}
                 <OrderSwitcher orders={orders} selected={selectedOrder} onChange={setSelected} />
             </div>
 

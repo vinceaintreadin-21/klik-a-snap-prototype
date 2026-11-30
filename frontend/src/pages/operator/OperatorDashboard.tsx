@@ -33,11 +33,13 @@ const ACTIONS: Record<string, { label: string; route?: string; style: string }> 
   view_order: { label: 'View Order', route: 'proofing', style: 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' },
 }
 
-const PER_PAGE = 10
+const PER_PAGE = 7
 
 type AssignedOrder = {
   id: number
   school_name: string
+  institution__name?: string | null
+  institution__logo_url?: string | null
   batch_name: string
   status: string
   stage?: string
@@ -46,6 +48,22 @@ type AssignedOrder = {
   processed_count?: number
   manual_review_count?: number
   deadline?: string | null
+}
+
+function ClientIdentity({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+  const [logoFailed, setLogoFailed] = useState(false)
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'CL'
+
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {logoUrl && !logoFailed ? (
+        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} className="size-8 shrink-0 rounded-full border border-purple-100 bg-white object-contain p-0.5" />
+      ) : (
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-purple-100 text-[10px] font-bold text-purple-700">{initials}</span>
+      )}
+      <p className="truncate font-semibold text-gray-900">{name}</p>
+    </div>
+  )
 }
 
 export default function OperatorDashboard() {
@@ -81,7 +99,7 @@ export default function OperatorDashboard() {
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
     const result = (orders as AssignedOrder[]).filter(order =>
-      `${order.id} ${order.school_name} ${order.batch_name} ${order.status} ${order.stage ?? ''}`.toLowerCase().includes(text))
+      `${order.id} ${order.institution__name ?? ''} ${order.school_name} ${order.batch_name} ${order.status} ${order.stage ?? ''}`.toLowerCase().includes(text))
     if (sort === 'deadline') result.sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'))
     if (sort === 'status') result.sort((a, b) => (a.stage ?? a.status).localeCompare(b.stage ?? b.status))
     if (sort === 'subjects') result.sort((a, b) => b.student_count - a.student_count)
@@ -90,6 +108,8 @@ export default function OperatorDashboard() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
   const currentPage = Math.min(page, pageCount)
   const visible = filtered.slice((currentPage - 1) * PER_PAGE, currentPage * PER_PAGE)
+  const firstVisible = filtered.length === 0 ? 0 : (currentPage - 1) * PER_PAGE + 1
+  const lastVisible = Math.min(currentPage * PER_PAGE, filtered.length)
 
   const runAction = async (order: AssignedOrder) => {
     const action = ACTIONS[order.primary_action ?? '']
@@ -116,7 +136,7 @@ export default function OperatorDashboard() {
 
   const stats = [
     { label: 'Orders in Progress', count: inProgress, note: '', badge: `${inProgress} active`, Icon: ClipboardList, border: 'border-[#93b8ef]', icon: 'bg-[#dbeafe] text-[#1d4ed8]', badgeStyle: 'bg-[#dbeafe] text-[#1e40af]' },
-    { label: 'Pending Manual Reviews', count: reviewPhotos, note: `photos in ${reviewOrders.length} order${reviewOrders.length === 1 ? '' : 's'}`, badge: reviewPhotos ? 'Action Required' : 'Up to date', Icon: AlertTriangle, border: 'border-amber-300', icon: 'bg-amber-100 text-amber-700', badgeStyle: 'bg-amber-100 text-amber-800' },
+    { label: 'Pending Manual Reviews', count: reviewPhotos, note: `subjects in ${reviewOrders.length} order${reviewOrders.length === 1 ? '' : 's'}`, badge: reviewPhotos ? 'Action Required' : 'Up to date', Icon: AlertTriangle, border: 'border-amber-300', icon: 'bg-amber-100 text-amber-700', badgeStyle: 'bg-amber-100 text-amber-800' },
     { label: 'Ready to Print', count: ready, note: 'approved or printing', badge: 'Queued', Icon: Printer, border: 'border-purple-300', icon: 'bg-purple-100 text-purple-700', badgeStyle: 'bg-purple-100 text-purple-800' },
     { label: 'Completed', count: completed, note: '', badge: 'Total', Icon: CheckCircle2, border: 'border-emerald-300', icon: 'bg-emerald-100 text-emerald-700', badgeStyle: 'bg-emerald-100 text-emerald-800' },
   ]
@@ -200,10 +220,10 @@ export default function OperatorDashboard() {
         {view === 'list' ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-purple-50/70 text-xs uppercase tracking-wide text-gray-600">
+            <thead className="bg-[#eee8fa] text-[11px] uppercase tracking-wide text-purple-800">
               <tr>
-                {['Order ID', 'Client', 'Status', 'Subjects', 'Progress', 'Deadline', 'Actions'].map(label => (
-                  <th key={label} scope="col" className="whitespace-nowrap px-3 py-4 font-semibold xl:px-4">
+                {['Order', 'Client', 'Status', 'Subjects', 'Progress', 'Deadline', 'Actions'].map(label => (
+                  <th key={label} scope="col" className="whitespace-nowrap px-3 py-3 font-semibold xl:px-4">
                     {label}
                   </th>
                 ))}
@@ -227,12 +247,12 @@ export default function OperatorDashboard() {
 
                 return (
                   <tr key={order.id} className="hover:bg-purple-50/30">
-                    <td className="px-3 py-5 font-semibold text-purple-700 xl:px-4">#{order.id}</td>
-                    <td className="min-w-36 px-3 py-5 xl:px-4">
-                      <p className="font-medium text-gray-900">{order.school_name}</p>
-                      <p className="mt-1 text-xs text-gray-500">{order.batch_name}</p>
+                    <td className="px-3 py-4 font-semibold text-purple-700 xl:px-4">#{order.id}</td>
+                    <td className="min-w-48 px-3 py-4 xl:px-4">
+                      <ClientIdentity name={order.institution__name || order.school_name} logoUrl={order.institution__logo_url} />
+                      <p className="ml-10 mt-0.5 text-xs text-gray-500">{order.batch_name}</p>
                     </td>
-                    <td className="px-3 py-5 xl:px-4">
+                    <td className="px-3 py-4 xl:px-4">
                       <span className={cn(
                         'inline-block whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold uppercase',
                         stage.badge,
@@ -240,10 +260,10 @@ export default function OperatorDashboard() {
                         {stage.label}
                       </span>
                     </td>
-                    <td className="px-3 py-5 tabular-nums text-gray-700 xl:px-4">
+                    <td className="px-3 py-4 tabular-nums font-semibold text-purple-700 xl:px-4">
                       {order.student_count.toLocaleString()}
                     </td>
-                    <td className="min-w-40 px-3 py-5 xl:px-4">
+                    <td className="min-w-40 px-3 py-4 xl:px-4">
                       <div
                         role="progressbar"
                         aria-label={`Order ${order.id} processing progress`}
@@ -259,7 +279,7 @@ export default function OperatorDashboard() {
                         {review > 0 && ` · ${review} in review`}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-5 xl:px-4">
+                    <td className="whitespace-nowrap px-3 py-4 xl:px-4">
                       <span className={cn(
                         overdue ? 'font-semibold text-red-700' : dueSoon ? 'font-semibold text-amber-700' : 'text-gray-600',
                       )}>
@@ -278,7 +298,7 @@ export default function OperatorDashboard() {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-5 xl:px-4">
+                    <td className="px-3 py-4 xl:px-4">
                       {action ? (
                         <div className="flex items-center gap-2">
                           <button
@@ -332,7 +352,7 @@ export default function OperatorDashboard() {
                       {stage.label}
                     </span>
                   </div>
-                  <h3 className="font-semibold text-gray-900">{order.school_name}</h3>
+                  <ClientIdentity name={order.institution__name || order.school_name} logoUrl={order.institution__logo_url} />
                   <p className="mt-1 text-xs text-gray-500">{order.batch_name}</p>
                   <p className="mt-3 text-sm text-gray-600">{order.student_count.toLocaleString()} subjects</p>
                   <div
@@ -385,29 +405,43 @@ export default function OperatorDashboard() {
             )}
           </div>
         )}
-        {pageCount > 1 && (
-          <div className="flex items-center justify-between border-t border-purple-100 px-5 py-3 text-sm text-gray-500">
-            <span>Page {currentPage} of {pageCount}</span>
-            <div className="flex gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-purple-100 px-5 py-3 text-xs text-gray-500">
+          <span>Showing {firstVisible}–{lastVisible} of {filtered.length} orders</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              aria-label="Previous page"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+              className="flex h-8 items-center gap-1 rounded-md border border-purple-100 px-2 disabled:opacity-40"
+            >
+              <ChevronLeft size={14} />Prev
+            </button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map(pageNumber => (
               <button
-                aria-label="Previous page"
-                disabled={currentPage === 1}
-                onClick={() => setPage(currentPage - 1)}
-                className="rounded border border-purple-100 p-2 disabled:opacity-40"
+                key={pageNumber}
+                aria-label={`Page ${pageNumber}`}
+                aria-current={currentPage === pageNumber ? 'page' : undefined}
+                onClick={() => setPage(pageNumber)}
+                className={cn(
+                  'h-8 min-w-8 rounded-md border px-2 text-xs',
+                  currentPage === pageNumber
+                    ? 'border-purple-600 bg-purple-600 font-semibold text-white'
+                    : 'border-purple-100 text-gray-600 hover:bg-purple-50',
+                )}
               >
-                <ChevronLeft size={16} />
+                {pageNumber}
               </button>
-              <button
-                aria-label="Next page"
-                disabled={currentPage === pageCount}
-                onClick={() => setPage(currentPage + 1)}
-                className="rounded border border-purple-100 p-2 disabled:opacity-40"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            ))}
+            <button
+              aria-label="Next page"
+              disabled={currentPage === pageCount}
+              onClick={() => setPage(currentPage + 1)}
+              className="flex h-8 items-center gap-1 rounded-md border border-purple-100 px-2 disabled:opacity-40"
+            >
+              Next<ChevronRight size={14} />
+            </button>
           </div>
-        )}
+        </div>
       </section>
     </div>
   )

@@ -52,7 +52,6 @@ function SuccessCard({
                 </div>
                 <div className="text-center">
                     <p className="text-[18px] font-bold text-[#0b1c30]">Subject Added!</p>
-                    <p className="text-[13px] text-[#64748b] mt-1">QR code generated and batch updated.</p>
                 </div>
             </div>
 
@@ -163,9 +162,6 @@ export default function CoordinatorQuickAddPage() {
             {/* Header */}
             <div className="px-4 md:px-8 pt-6 pb-4 border-b border-[#eceef0] bg-white">
                 <h1 className="text-[22px] md:text-[24px] font-bold text-[#0b1c30] tracking-[-0.3px]">Quick Add</h1>
-                <p className="text-[13px] text-[#64748b] mt-1">
-                    Register a walk-in subject and instantly generate their QR code.
-                </p>
             </div>
 
             <div className="px-4 md:px-8 py-6 bg-[#f5f3ff] pb-[100px] md:pb-8">
@@ -177,9 +173,6 @@ export default function CoordinatorQuickAddPage() {
                             </div>
                             <div>
                                 <h2 className="text-[15px] font-bold text-[#0b1c30]">Walk-in Registration</h2>
-                                <p className="text-[12px] text-[#9ba3af]">
-                                    Subject will be added to the batch in real time
-                                </p>
                             </div>
                         </div>
 

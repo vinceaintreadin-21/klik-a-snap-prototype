@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react'
+import { cn } from '../../lib/utils'
+import OperatorClientIdentity from './OperatorClientIdentity'
 
 interface OrderSummary {
   id: string | number
   school_name?: string
   institution?: string
+  institution__name?: string | null
+  institution__logo_url?: string | null
   batch_name?: string
   ref?: string
   status?: string
@@ -18,15 +22,17 @@ interface Props<T extends OrderSummary> {
   actionLabel: string | ((order: T) => string)
   isActionDisabled?: (order: T) => boolean
   renderDetail?: (order: T) => ReactNode
+  headerClassName?: string
+  statusClassName?: (order: T) => string
 }
 
 export default function OperatorOrderTable<T extends OrderSummary>({
-  orders, onSelect, actionLabel, isActionDisabled, renderDetail,
+  orders, onSelect, actionLabel, isActionDisabled, renderDetail, headerClassName, statusClassName,
 }: Props<T>) {
   return (
     <div className="overflow-x-auto rounded-xl border border-purple-100 bg-white">
       <table className="w-full text-left text-sm">
-        <thead className="bg-purple-50 text-xs uppercase tracking-wide text-slate-500">
+        <thead className={cn('bg-purple-50 text-xs uppercase tracking-wide text-slate-500', headerClassName)}>
           <tr>
             {['Order ID', 'Client / Batch', 'Status', 'Subjects', 'Deadline', 'Actions'].map(label => (
               <th key={label} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">{label}</th>
@@ -41,12 +47,18 @@ export default function OperatorOrderTable<T extends OrderSummary>({
             <tr key={order.id} className="hover:bg-purple-50/30">
               <td className="px-4 py-4 font-semibold text-purple-700">#{order.id}</td>
               <td className="min-w-44 px-4 py-4">
-                <p className="font-medium text-slate-900">{order.school_name ?? order.institution ?? 'Unnamed institution'}</p>
-                <p className="mt-1 text-xs text-slate-500">{order.batch_name ?? order.ref}</p>
+                <OperatorClientIdentity
+                  name={order.institution__name ?? order.school_name ?? order.institution ?? 'Unnamed client'}
+                  logoUrl={order.institution__logo_url}
+                />
+                <p className="ml-10 mt-1 text-xs text-slate-500">{order.batch_name ?? order.ref}</p>
                 {renderDetail && <div className="mt-1 text-xs text-slate-500">{renderDetail(order)}</div>}
               </td>
               <td className="whitespace-nowrap px-4 py-4">
-                <span className="rounded-md bg-purple-50 px-2 py-1 text-xs font-semibold uppercase text-purple-800">
+                <span className={cn(
+                  'rounded-md px-2 py-1 text-xs font-semibold uppercase',
+                  statusClassName?.(order) ?? 'bg-purple-50 text-purple-800',
+                )}>
                   {(order.stage ?? order.status ?? 'Pending').replaceAll('_', ' ')}
                 </span>
               </td>

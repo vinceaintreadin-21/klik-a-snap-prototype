@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, UserPlus, SlidersHorizontal, X } from 'lucide-react'
+import { MoreHorizontal, UserPlus, X, TriangleAlert } from 'lucide-react'
 import AssignOperatorModal from './AssignOperatorModal'
 import OverrideStatusModal from './OverrideStatusModal'
 import AdminOrderStatusBadge from './AdminOrderStatusBadge'
@@ -15,21 +15,20 @@ interface Props {
   onToggleRow: (id: number) => void
   onToggleAll: () => void
   onClearSelection: () => void
+  onViewOrder: (order: AdminOrder) => void
 }
 
+const dateLabel = (date: string | null) => date
+  ? new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  : 'No deadline'
+
 function ProgressCell({ done, total }: { done: number; total: number }) {
-  const pct = total === 0 ? 0 : Math.round((done / total) * 100)
+  const pct = total === 0 ? 0 : Math.min(100, Math.round((done / total) * 100))
   return (
-    <div className="flex flex-col gap-1 min-w-[80px]">
-      <div className="flex items-center justify-between text-[12px] text-[#0b1c30]">
-        <span>{done} / {total}</span>
-        <span className="ml-2">{pct}%</span>
-      </div>
-      <div className="h-1.5 rounded-full bg-[#d3e4fe] overflow-hidden w-full">
-        <div
-          className="h-full rounded-full transition-all"
-          style={{ width: `${pct}%`, background: pct === 100 ? '#166534' : '#7e22ce' }}
-        />
+    <div className="w-[112px]">
+      <div className="mb-1 text-[10px] leading-3 text-slate-500 tabular-nums">{done.toLocaleString()} / {total.toLocaleString()} subjects</div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`${done} of ${total} subjects processed`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${pct}%` }} />
       </div>
     </div>
   )
@@ -37,221 +36,68 @@ function ProgressCell({ done, total }: { done: number; total: number }) {
 
 const AdminOrderTable = ({
   orders, loading, error, onRefetch,
-  selected, onToggleRow, onToggleAll, onClearSelection,
+  selected, onToggleRow, onToggleAll, onClearSelection, onViewOrder,
 }: Props) => {
   const [assignOrder, setAssignOrder] = useState<AdminOrder | null>(null)
   const [overrideOrder, setOverrideOrder] = useState<AdminOrder | null>(null)
+  const [openMenu, setOpenMenu] = useState<number | null>(null)
+  const allSelected = orders.length > 0 && orders.every((order) => selected.has(order.id))
 
-  const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id))
-
-  if (loading) {
-    return (
-      <div className="bg-white rounded-xl border border-[#c3c6d7] p-12 text-center">
-        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-[13px] text-[#64748b]">Loading orders…</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-50 border border-red-200 rounded-xl px-5 py-4 text-[13px] text-red-700">
-        {error}
-      </div>
-    )
-  }
+  if (loading) return <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">Loading orders…</div>
+  if (error) return <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{error}</div>
 
   return (
     <>
-      <div className="bg-white border border-[#c3c6d7] rounded-xl shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] overflow-hidden">
-
-        {/* Bulk action bar */}
+      <div className="overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm">
         {selected.size > 0 && (
-          <div className="bg-[#7e22ce] flex items-center justify-between px-6 py-2.5">
-            <div className="flex items-center gap-4">
-              <span className="text-white text-[13px] font-medium">{selected.size} selected</span>
-              <div className="w-px h-4 bg-white/30" />
-              <div className="flex items-center gap-1">
-                {['Export', 'Reassign', 'Archive'].map((a) => (
-                  <button
-                    key={a}
-                    className="text-white text-[13px] font-medium px-3 py-1 rounded hover:bg-white/10 transition-colors"
-                  >
-                    {a}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button
-              onClick={onClearSelection}
-              className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
-            >
-              <X size={15} className="text-white" />
-            </button>
+          <div className="flex items-center justify-between bg-violet-600 px-5 py-2 text-sm text-white">
+            <span className="font-medium">{selected.size} selected</span>
+            <button onClick={onClearSelection} aria-label="Clear selection" className="rounded p-1 hover:bg-white/15"><X size={15} /></button>
           </div>
         )}
-
         {orders.length === 0 ? (
-          <div className="py-14 text-center text-[14px] text-[#64748b]">
-            No orders match your filters.
-          </div>
+          <div className="py-14 text-center text-sm text-slate-500">No orders match your filters.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse">
+          <div className="overflow-x-auto rounded-xl">
+            <table className="w-full min-w-[850px] border-collapse text-left">
               <thead>
-                <tr className="bg-[#faf5ff] border-b border-[#c3c6d7]">
-                  <th className="w-12 px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={onToggleAll}
-                      className="w-4 h-4 rounded border-[#c3c6d7] accent-[#7e22ce] cursor-pointer"
-                    />
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide whitespace-nowrap">
-                    Order
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide">
-                    Institution
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide whitespace-nowrap">
-                    Operator
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide">
-                    Status
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide whitespace-nowrap">
-                    Students
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide whitespace-nowrap">
-                    Deadline
-                  </th>
-                  <th className="text-left px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide whitespace-nowrap">
-                    Created
-                  </th>
-                  <th className="text-right px-4 py-3 text-[11px] font-bold text-[#434655] uppercase tracking-wide">
-                    Actions
-                  </th>
+                <tr className="border-b border-slate-100 bg-slate-50/80">
+                  <th className="w-9 px-3 py-3"><input aria-label="Select all orders" type="checkbox" checked={allSelected} onChange={onToggleAll} className="h-3.5 w-3.5 accent-violet-600" /></th>
+                  {['Order', 'Client and batch', 'Operator', 'Status', 'Progress', 'Deadline', 'Action'].map((heading) => (
+                    <th key={heading} className="whitespace-nowrap px-2.5 py-3 text-[9px] font-bold uppercase tracking-[.08em] text-slate-500">{heading}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {orders.map((order) => {
-                  const isSel = selected.has(order.id)
-                  const initials = order.institution__name
-                    ? order.institution__name.slice(0, 2).toUpperCase()
-                    : '?'
-
+                  const initials = order.assigned_operator__username?.slice(0, 1).toUpperCase() || '—'
                   return (
-                    <tr
-                      key={order.id}
-                      className={cn(
-                        'border-t border-[#e8edf5] hover:bg-[#faf5ff] transition-colors',
-                        isSel && 'bg-[#faf5ff]',
-                      )}
-                    >
-                      {/* Checkbox */}
-                      <td className="w-12 px-4 py-3.5">
-                        <input
-                          type="checkbox"
-                          checked={isSel}
-                          onChange={() => onToggleRow(order.id)}
-                          className="w-4 h-4 rounded border-[#c3c6d7] accent-[#7e22ce] cursor-pointer"
-                        />
+                    <tr key={order.id} className={cn('border-b border-slate-100 last:border-0 hover:bg-violet-50/35', selected.has(order.id) && 'bg-violet-50/50')}>
+                      <td className="px-3 py-2.5"><input aria-label={`Select order ${order.id}`} type="checkbox" checked={selected.has(order.id)} onChange={() => onToggleRow(order.id)} className="h-3.5 w-3.5 accent-violet-600" /></td>
+                      <td className="px-2.5 py-2.5"><button onClick={() => onViewOrder(order)} className="text-[11px] font-bold text-violet-700 hover:underline">#{order.id}</button></td>
+                      <td className="max-w-[190px] px-2.5 py-2.5">
+                        <div className="truncate text-[10px] font-semibold text-slate-800">{order.institution__name || 'Client'}</div>
+                        <div className="truncate text-[9px] leading-3 text-slate-500">{order.batch_name}{order.school_name ? ` · ${order.school_name}` : ''}</div>
                       </td>
-
-                      {/* Order ID + batch */}
-                      <td className="px-4 py-3.5 min-w-[120px]">
-                        <div className="text-[14px] font-bold text-[#0b1c30] leading-5">
-                          #{order.id}
-                        </div>
-                        <div className="text-[12px] text-[#64748b] leading-4">{order.batch_name}</div>
+                      <td className="px-2.5 py-2.5">
+                        {order.assigned_operator__username ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[10px] text-slate-700"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-violet-100 text-[8px] font-bold text-violet-700">{initials}</span>{order.assigned_operator__username}</span> : <span className="text-[10px] italic text-slate-400">Unassigned</span>}
                       </td>
-
-                      {/* Institution */}
-                      <td className="px-4 py-3.5 min-w-[180px]">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded shrink-0 bg-[#d3e4fe] flex items-center justify-center">
-                            <span className="text-[11px] font-bold text-[#7e22ce]">{initials}</span>
+                      <td className="px-2.5 py-2.5"><AdminOrderStatusBadge status={order.status} /></td>
+                      <td className="px-2.5 py-2.5"><ProgressCell done={order.processed_count ?? 0} total={order.student_count} /></td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-[10px] text-slate-600">{dateLabel(order.deadline)}</td>
+                      <td className="px-2.5 py-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <button onClick={() => onViewOrder(order)} className="whitespace-nowrap rounded-md bg-violet-600 px-2.5 py-1.5 text-[10px] font-semibold text-white shadow-sm hover:bg-violet-700">View Order</button>
+                          <div className="relative">
+                            <button aria-label={`More actions for order ${order.id}`} aria-expanded={openMenu === order.id} onClick={() => setOpenMenu(openMenu === order.id ? null : order.id)} className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"><MoreHorizontal size={13} /></button>
+                            {openMenu === order.id && <>
+                              <button aria-label="Close actions menu" className="fixed inset-0 z-10 cursor-default" onClick={() => setOpenMenu(null)} />
+                              <div className="absolute right-0 top-8 z-20 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                                <button onClick={() => { setOpenMenu(null); setAssignOrder(order) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"><UserPlus size={13} /> Assign Operator</button>
+                                <button onClick={() => { setOpenMenu(null); setOverrideOrder(order) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-red-500 hover:bg-slate-50"><TriangleAlert size={13} color='red'/> Override Status</button>
+                              </div>
+                            </>}
                           </div>
-                          <div className="min-w-0">
-                            <div className="text-[13px] font-medium text-[#0b1c30] truncate leading-5">
-                              {order.institution__name}
-                            </div>
-                            <div className="text-[12px] text-[#64748b] truncate leading-4">
-                              {order.school_name}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Operator */}
-                      <td className="px-4 py-3.5 min-w-[140px]">
-                        {order.assigned_operator__username ? (
-                          <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-400 to-indigo-600 flex items-center justify-center shrink-0">
-                              <span className="text-[9px] font-bold text-white">
-                                {order.assigned_operator__username.slice(0, 2).toUpperCase()}
-                              </span>
-                            </div>
-                            <span className="text-[13px] text-[#0b1c30] truncate">
-                              {order.assigned_operator__username}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-[12px] italic text-[#94a3b8]">Unassigned</span>
-                        )}
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-4 py-3.5">
-                        <AdminOrderStatusBadge status={order.status} />
-                      </td>
-
-                      {/* Students / progress */}
-                      <td className="px-4 py-3.5 min-w-[100px]">
-                        <ProgressCell done={0} total={order.student_count} />
-                      </td>
-
-                      {/* Deadline */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className="text-[13px] text-[#0b1c30]">
-                          {order.deadline ? new Date(order.deadline).toLocaleDateString() : '—'}
-                        </span>
-                      </td>
-
-                      {/* Created */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <div className="text-[13px] text-[#0b1c30]">
-                          {new Date(order.created_at).toLocaleDateString()}
-                        </div>
-                        <div className="text-[11px] text-[#64748b]">
-                          {new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            title="View"
-                            className="w-[28px] h-[28px] flex items-center justify-center rounded hover:bg-[#f3e8ff] transition-colors"
-                          >
-                            <Eye size={13.5} className="text-[#434655]" />
-                          </button>
-                          <button
-                            title="Assign operator"
-                            onClick={() => setAssignOrder(order)}
-                            className="w-[28px] h-[28px] flex items-center justify-center rounded hover:bg-[#f3e8ff] transition-colors"
-                          >
-                            <UserPlus size={13.5} className="text-[#434655]" />
-                          </button>
-                          <button
-                            title="Override status"
-                            onClick={() => setOverrideOrder(order)}
-                            className="w-[28px] h-[28px] flex items-center justify-center rounded hover:bg-[#ffe4e6] transition-colors"
-                          >
-                            <SlidersHorizontal size={13.5} className="text-[#e11d48]" />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -262,21 +108,8 @@ const AdminOrderTable = ({
           </div>
         )}
       </div>
-
-      {assignOrder && (
-        <AssignOperatorModal
-          order={assignOrder}
-          onClose={() => setAssignOrder(null)}
-          onSuccess={() => { setAssignOrder(null); onRefetch() }}
-        />
-      )}
-      {overrideOrder && (
-        <OverrideStatusModal
-          order={overrideOrder}
-          onClose={() => setOverrideOrder(null)}
-          onSuccess={() => { setOverrideOrder(null); onRefetch() }}
-        />
-      )}
+      {assignOrder && <AssignOperatorModal order={assignOrder} onClose={() => setAssignOrder(null)} onSuccess={() => { setAssignOrder(null); onRefetch() }} />}
+      {overrideOrder && <OverrideStatusModal order={overrideOrder} onClose={() => setOverrideOrder(null)} onSuccess={() => { setOverrideOrder(null); onRefetch() }} />}
     </>
   )
 }

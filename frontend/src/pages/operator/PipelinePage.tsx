@@ -213,7 +213,6 @@ function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
       <div className="max-w-6xl mx-auto py-8 px-6">
         <div className="mb-7">
           <h2 className="text-xl font-bold text-gray-900 mb-1">Select a Pipeline</h2>
-          <p className="text-sm text-gray-500">Monitor the live processing status of a submitted batch.</p>
           <div className="mt-4 flex justify-end">
             <ViewModeToggle value={view} onChange={setView} />
           </div>
@@ -223,7 +222,6 @@ function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
             <RefreshCw size={20} className="text-gray-300" />
           </div>
           <p className="text-sm font-semibold text-gray-500">No active pipelines</p>
-          <p className="text-xs text-gray-400">Start AI processing on an order from the dashboard to see it here.</p>
         </div>
       </div>
     )
@@ -233,7 +231,6 @@ function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
     <div className="max-w-6xl mx-auto py-8 px-6">
       <div className="mb-7">
         <h2 className="text-xl font-bold text-gray-900 mb-1">Select a Pipeline</h2>
-        <p className="text-sm text-gray-500">Monitor the live processing status of a submitted batch.</p>
       </div>
       <div className="mb-4 flex justify-end">
         <ViewModeToggle value={view} onChange={setView} />

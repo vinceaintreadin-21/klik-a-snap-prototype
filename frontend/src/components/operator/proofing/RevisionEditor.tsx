@@ -116,7 +116,7 @@ export default function RevisionEditor({ order, onBack }: RevisionEditorProps) {
                         <div className="p-3 bg-red-50 border border-red-100 rounded-xl flex items-start gap-2 mb-4">
                             <MessageSquare size={12} className="text-red-400 mt-0.5 shrink-0" />
                             <div>
-                                <div className="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-1">Institution note</div>
+                                <div className="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-1">Client note</div>
                                 <p className="text-[12px] text-red-700 leading-snug">{current.fail_reason || "No note provided"}</p>
                             </div>
                         </div>

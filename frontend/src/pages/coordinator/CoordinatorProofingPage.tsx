@@ -539,9 +539,6 @@ export default function CoordinatorProofingPage() {
                             </span>
                         )}
                     </div>
-                    <p className="text-[13px] text-[#64748b] mt-1">
-                        Review final ID card outputs for photographed subjects.
-                    </p>
                 </div>
 
                 <div className="px-4 md:px-8 py-5 pb-[100px] md:pb-6 bg-[#f5f3ff] flex flex-col gap-3">
@@ -601,9 +598,6 @@ export default function CoordinatorProofingPage() {
                         </span>
                     )}
                 </div>
-                <p className="text-[13px] text-[#64748b] mt-1">
-                    {selectedOrder.batch_name} · {subjects.length} subjects
-                </p>
             </div>
 
             <StatsStrip

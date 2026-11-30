@@ -16,6 +16,14 @@ export interface ElementProps {
   h: number
   fontSize?: number
   color?: string
+  fontFamily?: string
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  textAlign?: 'left' | 'center' | 'right'
+  letterSpacing?: number
+  lineHeight?: number
+  opacity?: number
 }
 
 // Sensible defaults when a field is first dropped onto the canvas
@@ -42,29 +50,6 @@ const fieldDefaults = (key: ElementKey) => FIELD_DROP_DEFAULTS[key] ?? FIELD_DRO
 export const isLayoutTextField = (key: ElementKey) =>
   !['photo', 'qr', 'barcode', 'signature_line'].includes(key)
 
-const defaultToggles = (side: LayoutSide) =>
-  side === 'FRONT'
-    ? {
-      show_full_name: true,
-      show_student_id: true,
-      show_grade_level: true,
-      show_school_name: true,
-      show_school_year: true,
-      show_signature_line: false,
-      show_qr_code: true,
-      show_barcode: false,
-    }
-    : {
-      show_full_name: false,
-      show_student_id: true,
-      show_grade_level: false,
-      show_school_name: true,
-      show_school_year: false,
-      show_signature_line: true,
-      show_qr_code: true,
-      show_barcode: true,
-    }
-
 // Per-side canvas state — fully independent
 interface SideState {
   bgImage: string | null
@@ -72,40 +57,50 @@ interface SideState {
   // Only the keys present in this set are on the canvas
   activeFields: ElementKey[]
   elements: Partial<Record<ElementKey, ElementProps>>
-  toggles: ReturnType<typeof defaultToggles>
   cardWidth: number
   cardHeight: number
   saved: boolean
 }
 
-const initSideState = (side: LayoutSide): SideState => ({
+const initSideState = (): SideState => ({
   bgImage: null,
   bgFile: null,
   // New orders start with an EMPTY canvas — user adds fields explicitly
   activeFields: [],
   elements: {},
-  toggles: defaultToggles(side),
   cardWidth: 638,
   cardHeight: 1012,
   saved: false,
 })
 
-function layoutForm(side: LayoutSide, { bgFile, cardWidth, cardHeight, toggles, elements, activeFields }: SideState) {
+function layoutForm(side: LayoutSide, { bgFile, cardWidth, cardHeight, elements, activeFields }: SideState) {
   const form = new FormData()
   if (bgFile) form.append('background_image', bgFile)
   form.append('side', side)
   form.append('card_width', String(Math.round(cardWidth)))
   form.append('card_height', String(Math.round(cardHeight)))
-  for (const [key, value] of Object.entries(toggles)) form.append(key, String(value))
 
   const photo = elements.photo ?? fieldDefaults('photo')
   form.append('show_photo', String(activeFields.includes('photo')))
+  const renderFlagByField: Partial<Record<ElementKey, string>> = {
+    name: 'show_full_name',
+    student_id: 'show_student_id',
+    section: 'show_grade_level',
+    school_name: 'show_school_name',
+    batch_name: 'show_school_year',
+    signature_line: 'show_signature_line',
+    qr: 'show_qr_code',
+    barcode: 'show_barcode',
+  }
+  for (const [key, formKey] of Object.entries(renderFlagByField) as [ElementKey, string][]) {
+    form.append(formKey, String(activeFields.includes(key as ElementKey)))
+  }
   form.append('photo_x', String(Math.round(photo.x)))
   form.append('photo_y', String(Math.round(photo.y)))
   form.append('photo_width', String(Math.round(photo.w)))
   form.append('photo_height', String(Math.round(photo.h)))
 
-  const config: Record<string, Record<string, string | number>> = {}
+  const config: Record<string, Record<string, string | number | boolean>> = {}
   for (const key of activeFields) {
     const element = elements[key]
     if (key === 'photo' || !element) continue
@@ -121,6 +116,14 @@ function layoutForm(side: LayoutSide, { bgFile, cardWidth, cardHeight, toggles, 
         ...position,
         font_size: Math.round(element.fontSize ?? 16),
         color: element.color ?? '#000000',
+        font_family: element.fontFamily ?? 'Inter',
+        bold: Boolean(element.bold),
+        italic: Boolean(element.italic),
+        underline: Boolean(element.underline),
+        text_align: element.textAlign ?? 'left',
+        letter_spacing: Number(element.letterSpacing ?? 0),
+        line_height: Number(element.lineHeight ?? 1.15),
+        opacity: Number(element.opacity ?? 1),
         text_anchor: 'top_left',
       }
     } else {
@@ -140,8 +143,8 @@ interface UseLayoutConfigProps {
 export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: UseLayoutConfigProps) => {
   const side = sideProp ?? 'FRONT'
 
-  const [frontState, setFrontState] = useState<SideState>(() => initSideState('FRONT'))
-  const [backState, setBackState] = useState<SideState>(() => initSideState('BACK'))
+  const [frontState, setFrontState] = useState<SideState>(() => initSideState())
+  const [backState, setBackState] = useState<SideState>(() => initSideState())
 
   const current = side === 'FRONT' ? frontState : backState
   const setCurrent = useCallback(
@@ -159,7 +162,6 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
   const bgImage = current.bgImage
   const activeFields = current.activeFields
   const elements = current.elements
-  const toggles = current.toggles
   const cardWidth = current.cardWidth
   const cardHeight = current.cardHeight
   const saved = current.saved
@@ -169,12 +171,6 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
       setCurrent((prev) => ({ ...prev, elements: typeof updater === 'function' ? updater(prev.elements) : updater })),
     [setCurrent],
   )
-  const setToggles = useCallback(
-    (updater: ReturnType<typeof defaultToggles> | ((p: ReturnType<typeof defaultToggles>) => ReturnType<typeof defaultToggles>)) =>
-      setCurrent((prev) => ({ ...prev, toggles: typeof updater === 'function' ? updater(prev.toggles) : updater })),
-    [setCurrent],
-  )
-
   const setBgImage = (v: string | null) => setCurrent((p) => ({ ...p, bgImage: v }))
   const setBgFile = (v: File | null) => setCurrent((p) => ({ ...p, bgFile: v }))
   const setCardWidth = (v: number) => setCurrent((p) => ({ ...p, cardWidth: v }))
@@ -239,8 +235,8 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
     let cancelled = false
     setLoadingLayouts(true)
     setLayoutLoadError(false)
-    setFrontState(initSideState('FRONT'))
-    setBackState(initSideState('BACK'))
+    setFrontState(initSideState())
+    setBackState(initSideState())
 
     api.get(`/orders/${orderId}/layout/`)
       .then(({ data }) => {
@@ -248,7 +244,7 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
         for (const layoutSide of ['FRONT', 'BACK'] as const) {
           const layout = data[layoutSide]
           if (!layout) continue
-          const draft = initSideState(layoutSide)
+          const draft = initSideState()
           draft.saved = true
           draft.cardWidth = layout.card_width
           draft.cardHeight = layout.card_height
@@ -259,7 +255,7 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
               x: layout.photo_x, y: layout.photo_y, w: layout.photo_width, h: layout.photo_height,
             }
           }
-          const config = layout.fields_config as Record<string, Record<string, number | string>> | undefined
+          const config = layout.fields_config as Record<string, Record<string, number | string | boolean>> | undefined
           for (const [fieldKey, field] of Object.entries(config ?? {})) {
             const builtIn = Object.entries(FIELD_KEYS).find(([, value]) => value === fieldKey)?.[0]
             const key = (builtIn ?? (fieldKey.startsWith('extra:') ? fieldKey : `extra:${fieldKey}`)) as ElementKey
@@ -271,10 +267,15 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
               h: Number(field.height ?? field.size ?? defaults.h),
               fontSize: Number(field.font_size ?? defaults.fontSize ?? 16),
               color: String(field.color ?? defaults.color ?? '#000000'),
+              fontFamily: String(field.font_family ?? 'Inter'),
+              bold: Boolean(field.bold),
+              italic: Boolean(field.italic),
+              underline: Boolean(field.underline),
+              textAlign: (field.text_align as ElementProps['textAlign']) ?? 'left',
+              letterSpacing: Number(field.letter_spacing ?? 0),
+              lineHeight: Number(field.line_height ?? 1.15),
+              opacity: Number(field.opacity ?? 1),
             }
-          }
-          for (const key of Object.keys(draft.toggles) as (keyof SideState['toggles'])[]) {
-            draft.toggles[key] = layout[key] ?? draft.toggles[key]
           }
           if (layoutSide === 'FRONT') setFrontState(draft)
           else setBackState(draft)
@@ -461,7 +462,6 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
     cardWidth, setCardWidth,
     cardHeight, setCardHeight,
     zoom, setZoom,
-    toggles, setToggles,
     elements, getElementRef, presets, importedFields, fieldLoadError,
     activeFields,
     addField, removeField,

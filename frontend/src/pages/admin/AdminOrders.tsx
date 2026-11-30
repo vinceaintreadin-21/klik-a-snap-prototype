@@ -1,386 +1,153 @@
-import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {
-  Search, ChevronDown, ChevronRight, List, LayoutGrid,
-  CalendarDays, RefreshCw,
-} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, LayoutGrid, List, MoreHorizontal, SlidersHorizontal, UserPlus, X } from 'lucide-react'
 import { useAdminOrders } from '../../hooks/useAdminOrders'
 import { useInstitutions } from '../../hooks/useInstitutions'
-import type { OrderFilters } from '../../hooks/useAdminOrders'
+import type { AdminOrder, OrderFilters } from '../../hooks/useAdminOrders'
 import AdminOrderTable from '../../components/admin-orders/AdminOrderTable'
 import AdminOrderStatusBadge from '../../components/admin-orders/AdminOrderStatusBadge'
 import AssignOperatorModal from '../../components/admin-orders/AssignOperatorModal'
 import OverrideStatusModal from '../../components/admin-orders/OverrideStatusModal'
 import { cn } from '../../lib/utils'
-import type { AdminOrder } from '../../hooks/useAdminOrders'
 
-const ORDER_STATUSES = ['PENDING', 'PROCESSING', 'PROOFING', 'APPROVED', 'PRINTING', 'COMPLETED', 'CANCELLED']
+const PAGE_SIZE = 8
+const ORDER_STATUSES = ['PENDING', 'PROCESSING', 'PROOFING', 'APPROVED', 'PRINTING', 'COMPLETED', 'CANCELLED', 'FAILED']
 
-// ── Grid card ──────────────────────────────────────────────────────────────────
-
-function OrderGridCard({
-  order,
-  selected,
-  onToggle,
-  onAssign,
-  onOverride,
-}: {
-  order: AdminOrder
-  selected: boolean
-  onToggle: () => void
-  onAssign: (o: AdminOrder) => void
-  onOverride: (o: AdminOrder) => void
+function OrderGridCard({ order, selected, onToggle, onAssign, onOverride, onView }: {
+  order: AdminOrder; selected: boolean; onToggle: () => void
+  onAssign: (order: AdminOrder) => void; onOverride: (order: AdminOrder) => void; onView: (order: AdminOrder) => void
 }) {
-  const initials = order.institution__name?.slice(0, 2).toUpperCase() ?? '?'
+  const [menuOpen, setMenuOpen] = useState(false)
+  const processed = order.processed_count ?? 0
+  const progress = order.student_count ? Math.min(100, Math.round(processed / order.student_count * 100)) : 0
+  const deadline = order.deadline?.slice(0, 10) ?? ''
+  const deadlineDate = deadline ? new Date(`${deadline}T12:00:00`) : null
+  const deadlineLabel = deadlineDate
+    ? deadlineDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    : 'Not set'
+  const daysUntilDeadline = deadlineDate ? Math.ceil((deadlineDate.getTime() - new Date().setHours(0, 0, 0, 0)) / 86_400_000) : null
+  const isOverdue = daysUntilDeadline !== null && daysUntilDeadline < 0 && !['COMPLETED', 'CANCELLED'].includes(order.status)
+  const isDueSoon = daysUntilDeadline !== null && daysUntilDeadline >= 0 && daysUntilDeadline <= 2
+
   return (
-    <div className={cn(
-      'bg-white rounded-2xl border p-4 flex flex-col gap-3 transition-all hover:shadow-md',
-      selected ? 'border-[#7e22ce] shadow-[0px_0px_0px_2px_rgba(0,74,198,0.12)]' : 'border-[#c3c6d7]',
-    )}>
-      {/* Top row */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onToggle}
-            className="w-4 h-4 rounded border-[#c3c6d7] accent-[#7e22ce] cursor-pointer shrink-0"
-          />
-          <div className="w-8 h-8 rounded bg-[#d3e4fe] flex items-center justify-center shrink-0">
-            <span className="text-[11px] font-bold text-[#7e22ce]">{initials}</span>
-          </div>
-          <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-[#0b1c30] truncate">{order.institution__name}</div>
-            <div className="text-[11px] text-[#64748b] truncate">{order.school_name}</div>
+    <article className={cn('overflow-visible rounded-lg border bg-white shadow-sm transition-shadow hover:shadow-md', selected ? 'border-violet-400 ring-2 ring-violet-100' : 'border-slate-200')}>
+      <div className="flex h-8 items-center justify-between gap-2 rounded-t-lg bg-violet-100 px-2.5">
+        <div className="flex min-w-0 items-center gap-1.5"><input aria-label={`Select order ${order.id}`} type="checkbox" checked={selected} onChange={onToggle} className="h-3 w-3 accent-violet-600" /><button onClick={() => onView(order)} className="text-[10px] font-bold text-violet-800 hover:underline">#{order.id}</button></div>
+        <AdminOrderStatusBadge status={order.status} compact />
+      </div>
+      <div className="p-2.5">
+        <div className="min-h-[36px]">
+          <p className="truncate text-[11px] font-bold leading-4 text-slate-800" title={order.institution__name}>{order.institution__name || 'Client'}</p>
+          <p className="line-clamp-2 text-[9px] leading-3 text-slate-500" title={`${order.batch_name}${order.school_name ? ` · ${order.school_name}` : ''}`}>{order.batch_name}{order.school_name ? ` · ${order.school_name}` : ''}</p>
+        </div>
+
+        <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+          <div className="min-w-0"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Operator</p><p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[9px] font-medium text-slate-700"><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[8px] font-bold text-violet-700">{order.assigned_operator__username?.slice(0, 1).toUpperCase() ?? '—'}</span>{order.assigned_operator__username ?? 'Unassigned'}</p></div>
+          <div className="min-w-0"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Deadline</p><p className={cn('mt-0.5 truncate text-[9px] font-semibold', isOverdue ? 'text-red-600' : 'text-slate-700')}>{deadlineLabel}</p>{(isOverdue || isDueSoon) && <span className={cn('text-[7px] font-bold uppercase', isOverdue ? 'text-red-600' : 'text-amber-600')}>{isOverdue ? 'Overdue' : 'Due soon'}</span>}</div>
+        </div>
+
+        <div className="mt-2 border-t border-slate-100 pt-2">
+          <div className="mb-1 flex items-center justify-between"><span className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Progress</span><span className="text-[9px] font-bold text-violet-700">{progress}%</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-violet-100" role="progressbar" aria-label={`${processed} of ${order.student_count} subjects processed`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${progress}%` }} /></div>
+          <p className="mt-1 truncate text-[8px] text-slate-500">{processed.toLocaleString()} of {order.student_count.toLocaleString()} subjects processed</p>
+        </div>
+
+        <div className="mt-2 flex items-center gap-1.5">
+          <button onClick={() => onView(order)} className="h-7 flex-1 rounded-md bg-violet-600 px-2 text-[9px] font-bold text-white hover:bg-violet-700">View Order</button>
+          <div className="relative">
+            <button aria-label={`More actions for order ${order.id}`} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50"><MoreHorizontal size={13} /></button>
+            {menuOpen && <><button aria-label="Close actions menu" className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} /><div className="absolute bottom-8 right-0 z-20 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"><button onClick={() => { setMenuOpen(false); onAssign(order) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] text-slate-700 hover:bg-slate-50"><UserPlus size={12} />Assign Operator</button><button onClick={() => { setMenuOpen(false); onOverride(order) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] text-red-600 hover:bg-red-50"><SlidersHorizontal size={12} />Override Status</button></div></>}
           </div>
         </div>
-        <AdminOrderStatusBadge status={order.status} />
       </div>
+    </article>
+  )
+}
 
-      {/* Batch + students */}
-      <div className="flex items-center justify-between text-[12px]">
-        <span className="text-[#64748b]">{order.batch_name}</span>
-        <span className="font-semibold text-[#0b1c30]">{order.student_count} students</span>
-      </div>
-
-      {/* Operator */}
-      <div className="flex items-center gap-2">
-        {order.assigned_operator__username ? (
-          <>
-            <div className="w-5 h-5 rounded-full bg-gradient-to-br from-purple-400 to-indigo-600 flex items-center justify-center shrink-0">
-              <span className="text-[8px] font-bold text-white">
-                {order.assigned_operator__username.slice(0, 2).toUpperCase()}
-              </span>
-            </div>
-            <span className="text-[12px] text-[#0b1c30] truncate">{order.assigned_operator__username}</span>
-          </>
-        ) : (
-          <span className="text-[12px] italic text-[#94a3b8]">Unassigned</span>
-        )}
-      </div>
-
-      {/* Footer */}
-      <div className="flex items-center justify-between pt-1 border-t border-gray-100">
-        <span className="text-[11px] text-[#94a3b8]">
-          {new Date(order.created_at).toLocaleDateString()}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => onAssign(order)}
-            className="text-[11px] font-medium text-[#7e22ce] px-2 py-0.5 rounded hover:bg-[#faf5ff] transition-colors"
-          >
-            Assign
-          </button>
-          <button
-            onClick={() => onOverride(order)}
-            className="text-[11px] font-medium text-[#b91c1c] px-2 py-0.5 rounded hover:bg-red-50 transition-colors"
-          >
-            Override
-          </button>
-        </div>
-      </div>
+function OrderDetailsModal({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
+      <button aria-label="Close order details" className="absolute inset-0 bg-slate-950/35 backdrop-blur-[2px]" onClick={onClose} />
+      <section role="dialog" aria-modal="true" aria-labelledby="order-details-title" className="relative w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Order #{order.id}</p><h2 id="order-details-title" className="mt-1 text-xl font-bold text-slate-900">{order.batch_name}</h2><p className="mt-1 text-sm text-slate-500">{order.institution__name} · {order.school_name}</p></div><button aria-label="Close" onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={17} /></button></div>
+        <div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-4"><span className="text-sm text-slate-600">Current status</span><AdminOrderStatusBadge status={order.status} /></div>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div className="rounded-xl border border-slate-100 p-3"><dt className="text-xs text-slate-500">Client</dt><dd className="mt-1 font-medium text-slate-800">{order.institution__name}</dd></div><div className="rounded-xl border border-slate-100 p-3"><dt className="text-xs text-slate-500">Operator</dt><dd className="mt-1 font-medium text-slate-800">{order.assigned_operator__username ?? 'Unassigned'}</dd></div><div className="rounded-xl border border-slate-100 p-3"><dt className="text-xs text-slate-500">Subjects processed</dt><dd className="mt-1 font-medium text-slate-800">{(order.processed_count ?? 0).toLocaleString()} / {order.student_count.toLocaleString()}</dd></div><div className="rounded-xl border border-slate-100 p-3"><dt className="text-xs text-slate-500">Deadline</dt><dd className="mt-1 font-medium text-slate-800">{order.deadline ? new Date(`${order.deadline.slice(0, 10)}T12:00:00`).toLocaleDateString() : 'Not set'}</dd></div></dl>
+        <div className="mt-6 flex justify-end"><button onClick={onClose} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">Close</button></div>
+      </section>
     </div>
   )
 }
 
-// ── Main page ──────────────────────────────────────────────────────────────────
-
 const AdminOrders = () => {
-  const navigate = useNavigate()
-  const [apiFilters, setApiFilters] = useState<OrderFilters>({})
-  const { orders, loading, error, refetch } = useAdminOrders(apiFilters)
+  const { orders, loading, error, refetch } = useAdminOrders()
   const { institutions } = useInstitutions()
-
-  // Local filter state
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [institutionFilter, setInstitutionFilter] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [status, setStatus] = useState('')
+  const [institutionId, setInstitutionId] = useState('')
+  const [deadlineFrom, setDeadlineFrom] = useState('')
+  const [deadlineTo, setDeadlineTo] = useState('')
+  const [applied, setApplied] = useState<OrderFilters>({})
+  const [appliedSearch, setAppliedSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
-
-  // Selection
   const [selected, setSelected] = useState<Set<number>>(new Set())
-
-  // Modal state (for grid card actions — table manages its own)
   const [assignOrder, setAssignOrder] = useState<AdminOrder | null>(null)
   const [overrideOrder, setOverrideOrder] = useState<AdminOrder | null>(null)
+  const [viewOrder, setViewOrder] = useState<AdminOrder | null>(null)
 
-  const hasFilters = search || statusFilter || institutionFilter || dateFrom || dateTo
-
-  const clearFilters = () => {
-    setSearch('')
-    setStatusFilter('')
-    setInstitutionFilter('')
-    setDateFrom('')
-    setDateTo('')
-    setApiFilters({})
-  }
-
-  const applyFilters = () => {
-    setApiFilters({
-      status: statusFilter || undefined,
-      institution_id: institutionFilter || undefined,
-      date_from: dateFrom || undefined,
-      date_to: dateTo || undefined,
-    })
-  }
-
-  // Client-side search on top of API results
   const filtered = useMemo(() => {
-    if (!search) return orders
-    const q = search.toLowerCase()
-    return orders.filter(
-      (o) =>
-        String(o.id).includes(q) ||
-        o.school_name?.toLowerCase().includes(q) ||
-        o.batch_name?.toLowerCase().includes(q) ||
-        o.institution__name?.toLowerCase().includes(q) ||
-        o.assigned_operator__username?.toLowerCase().includes(q),
-    )
-  }, [orders, search])
+    const q = appliedSearch.trim().toLowerCase()
+    return orders.filter((order) => {
+      const queryMatch = !q || [String(order.id), order.institution__name, order.school_name, order.batch_name, order.assigned_operator__username]
+        .some((value) => value?.toLowerCase().includes(q))
+      const statusMatch = !applied.status || order.status === applied.status
+      const clientMatch = !applied.institution_id || String(order.institution_id) === applied.institution_id
+      const deadline = order.deadline?.slice(0, 10) ?? ''
+      const fromMatch = !applied.date_from || (deadline && deadline >= applied.date_from)
+      const toMatch = !applied.date_to || (deadline && deadline <= applied.date_to)
+      return queryMatch && statusMatch && clientMatch && fromMatch && toMatch
+    })
+  }, [orders, applied, appliedSearch])
 
-  // Selection helpers
-  const toggleRow = (id: number) => {
-    const next = new Set(selected)
-    next.has(id) ? next.delete(id) : next.add(id)
-    setSelected(next)
+  useEffect(() => { setPage(1) }, [applied, appliedSearch])
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const pageOrders = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const clearFilters = () => { setSearch(''); setStatus(''); setInstitutionId(''); setDeadlineFrom(''); setDeadlineTo(''); setApplied({}); setAppliedSearch('') }
+  const applyFilters = () => {
+    setApplied({ status: status || undefined, institution_id: institutionId || undefined, date_from: deadlineFrom || undefined, date_to: deadlineTo || undefined })
+    setAppliedSearch(search)
   }
-
-  const toggleAll = () => {
-    if (filtered.every((o) => selected.has(o.id))) {
-      setSelected(new Set())
-    } else {
-      setSelected(new Set(filtered.map((o) => o.id)))
-    }
-  }
+  const toggleRow = (id: number) => setSelected((current) => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next })
+  const toggleAll = () => setSelected((current) => pageOrders.every((order) => current.has(order.id)) ? new Set() : new Set([...current, ...pageOrders.map((order) => order.id)]))
 
   return (
-    <div className="flex flex-col gap-5">
+    <main className="flex min-w-0 flex-col gap-4 pb-6">
+      <header className="flex items-center justify-between gap-4">
+        <div><div className="flex items-center gap-2"><h1 className="text-2xl font-bold tracking-tight text-slate-900">Orders</h1><span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{filtered.length} total</span></div></div>
+        <div className="flex items-center rounded-lg border border-slate-200 bg-white p-1 shadow-sm"><button aria-label="List view" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} className={cn('rounded p-1.5', viewMode === 'list' ? 'bg-violet-100 text-violet-700' : 'text-slate-500 hover:bg-slate-50')}><List size={14} /></button><button aria-label="Grid view" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')} className={cn('rounded p-1.5', viewMode === 'grid' ? 'bg-violet-100 text-violet-700' : 'text-slate-500 hover:bg-slate-50')}><LayoutGrid size={14} /></button></div>
+      </header>
 
-      {/* Page header */}
-      <div className="flex items-end justify-between">
-        <div className="flex flex-col gap-1">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-1.5 text-[12px]">
-            <button
-              onClick={() => navigate('/admin/dashboard')}
-              className="text-[#64748b] hover:text-[#7e22ce] transition-colors"
-            >
-              Dashboard
-            </button>
-            <ChevronRight size={10} className="text-[#94a3b8]" />
-            <span className="text-[#7e22ce] font-medium">Orders</span>
-          </div>
-          {/* Title + badge */}
-          <div className="flex items-center gap-3">
-            <h1 className="text-[24px] font-bold text-[#0b1c30] tracking-tight leading-8">Orders</h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#dbe1ff] text-[12px] font-semibold text-[#00174b]">
-              {filtered.length} Total
-            </span>
-          </div>
-        </div>
+      <section aria-label="Order filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+        <input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') applyFilters() }} placeholder="Search orders…" aria-label="Search orders" className="h-8 min-w-[180px] flex-1 rounded-md border border-slate-200 px-2.5 text-[11px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-violet-400 focus:ring-2 focus:ring-violet-100" />
+        <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-8 min-w-[112px] rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-violet-400"><option value="">Status: All</option>{ORDER_STATUSES.map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}</select>
+        <select aria-label="Filter by client" value={institutionId} onChange={(event) => setInstitutionId(event.target.value)} className="h-8 min-w-[115px] max-w-[190px] rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-700 outline-none focus:border-violet-400"><option value="">Client: All</option>{institutions.map((institution) => <option key={institution.id} value={String(institution.id)}>{institution.name}</option>)}</select>
+        <div className="flex h-8 items-center gap-1 rounded-md border border-slate-200 px-2"><input type="date" value={deadlineFrom} onChange={(event) => setDeadlineFrom(event.target.value)} aria-label="Deadline from" className="w-[118px] bg-transparent text-[10px] text-slate-600 outline-none" /><span className="text-slate-300">–</span><input type="date" value={deadlineTo} onChange={(event) => setDeadlineTo(event.target.value)} aria-label="Deadline to" className="w-[118px] bg-transparent text-[10px] text-slate-600 outline-none" /></div>
+        <button onClick={applyFilters} className="h-8 rounded-md bg-violet-600 px-3 text-[11px] font-semibold text-white hover:bg-violet-700">Apply</button>
+        <button onClick={clearFilters} className="h-8 rounded-md border border-slate-200 px-3 text-[11px] font-medium text-slate-600 hover:bg-slate-50">Clear</button>
+      </section>
 
-        {/* List / Grid toggle */}
-        <div className="flex items-center p-1.5 rounded-lg bg-white border border-[#c3c6d7]">
-          <button
-            onClick={() => setViewMode('list')}
-            className={cn(
-              'flex items-center justify-center w-[30px] h-[28px] rounded transition-colors',
-              viewMode === 'list' ? 'bg-[#f3e8ff]' : 'hover:bg-gray-100',
-            )}
-          >
-            <List size={14} className={viewMode === 'list' ? 'text-[#7e22ce]' : 'text-[#434655]'} />
-          </button>
-          <button
-            onClick={() => setViewMode('grid')}
-            className={cn(
-              'flex items-center justify-center w-[30px] h-[28px] rounded transition-colors',
-              viewMode === 'grid' ? 'bg-[#f3e8ff]' : 'hover:bg-gray-100',
-            )}
-          >
-            <LayoutGrid size={14} className={viewMode === 'grid' ? 'text-[#7e22ce]' : 'text-[#434655]'} />
-          </button>
-        </div>
-      </div>
-
-      {/* Filters bar */}
-      <div className="bg-white border border-[#c3c6d7] rounded-xl p-4 flex flex-col gap-3">
-        {/* Search */}
-        <div className="relative w-full">
-          <Search size={13.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search by order ID, school, batch, institution, operator…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-[#e2e8f0] rounded-lg pl-9 pr-4 py-2.5 text-[14px] text-[#0b1c30] placeholder-[#94a3b8] bg-white focus:outline-none focus:border-[#7e22ce] focus:ring-1 focus:ring-[#7e22ce]"
-          />
-        </div>
-
-        {/* Filter dropdowns */}
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Status */}
-          <div className="relative">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="appearance-none min-w-[140px] border border-[#e2e8f0] rounded-lg px-3 py-2 text-[13px] text-[#0b1c30] bg-white pr-8 cursor-pointer focus:outline-none focus:border-[#7e22ce]"
-            >
-              <option value="">Status: All</option>
-              {ORDER_STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-            <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7280] pointer-events-none" />
-          </div>
-
-          {/* Institution */}
-          <div className="relative">
-            <select
-              value={institutionFilter}
-              onChange={(e) => setInstitutionFilter(e.target.value)}
-              className="appearance-none min-w-[160px] border border-[#e2e8f0] rounded-lg px-3 py-2 text-[13px] text-[#0b1c30] bg-white pr-8 cursor-pointer focus:outline-none focus:border-[#7e22ce]"
-            >
-              <option value="">Institution: All</option>
-              {institutions.map((i) => (
-                <option key={i.id} value={String(i.id)}>{i.name}</option>
-              ))}
-            </select>
-            <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7280] pointer-events-none" />
-          </div>
-
-          {/* Date range */}
-          <div className="flex items-center gap-2 border border-[#e2e8f0] rounded-lg px-3 py-2 bg-white">
-            <CalendarDays size={13.5} className="text-[#94a3b8] shrink-0" />
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="text-[13px] text-[#0b1c30] bg-transparent focus:outline-none w-[120px]"
-            />
-            <span className="text-[#94a3b8] text-[12px]">–</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="text-[13px] text-[#0b1c30] bg-transparent focus:outline-none w-[120px]"
-            />
-          </div>
-
-          {/* Apply */}
-          <button
-            onClick={applyFilters}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#7e22ce] text-white text-[13px] font-semibold hover:bg-[#6b21a8] transition-colors"
-          >
-            Apply
-          </button>
-
-          {/* Refresh */}
-          <button
-            onClick={() => refetch()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#e2e8f0] text-[#434655] text-[13px] hover:bg-gray-50 transition-colors"
-          >
-            <RefreshCw size={13} />
-          </button>
-
-          {/* Clear filters */}
-          {hasFilters && (
-            <button
-              onClick={clearFilters}
-              className="text-[12px] font-semibold text-[#7e22ce] px-2 hover:underline"
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Active status filter pills */}
-      {statusFilter && (
-        <div className="flex items-center gap-2 flex-wrap -mt-1">
-          <span className="text-[12px] text-[#64748b]">Filtering by:</span>
-          <AdminOrderStatusBadge status={statusFilter} />
-          <button
-            onClick={() => setStatusFilter('')}
-            className="text-[11px] text-[#64748b] hover:text-[#0b1c30] transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Table or Grid */}
       {viewMode === 'list' ? (
-        <AdminOrderTable
-          orders={filtered}
-          loading={loading}
-          error={error}
-          onRefetch={refetch}
-          selected={selected}
-          onToggleRow={toggleRow}
-          onToggleAll={toggleAll}
-          onClearSelection={() => setSelected(new Set())}
-        />
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {loading ? (
-            <div className="col-span-3 py-14 text-center text-[13px] text-[#64748b]">
-              Loading orders…
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="col-span-3 py-14 text-center text-[13px] text-[#64748b]">
-              No orders match your filters.
-            </div>
-          ) : filtered.map((order) => (
-            <OrderGridCard
-              key={order.id}
-              order={order}
-              selected={selected.has(order.id)}
-              onToggle={() => toggleRow(order.id)}
-              onAssign={(o) => setAssignOrder(o)}
-              onOverride={(o) => setOverrideOrder(o)}
-            />
-          ))}
-        </div>
-      )}
+        <AdminOrderTable orders={pageOrders} loading={loading} error={error} onRefetch={refetch} selected={selected} onToggleRow={toggleRow} onToggleAll={toggleAll} onClearSelection={() => setSelected(new Set())} onViewOrder={setViewOrder} />
+      ) : loading ? <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">Loading orders…</div>
+        : error ? <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
+          : pageOrders.length ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{pageOrders.map((order) => <OrderGridCard key={order.id} order={order} selected={selected.has(order.id)} onToggle={() => toggleRow(order.id)} onAssign={setAssignOrder} onOverride={setOverrideOrder} onView={setViewOrder} />)}</div>
+            : <div className="rounded-xl border border-slate-200 bg-white py-14 text-center text-sm text-slate-500">No orders match your filters.</div>}
 
-      {/* Grid-mode modals */}
-      {assignOrder && (
-        <AssignOperatorModal
-          order={assignOrder}
-          onClose={() => setAssignOrder(null)}
-          onSuccess={() => { setAssignOrder(null); refetch() }}
-        />
-      )}
-      {overrideOrder && (
-        <OverrideStatusModal
-          order={overrideOrder}
-          onClose={() => setOverrideOrder(null)}
-          onSuccess={() => { setOverrideOrder(null); refetch() }}
-        />
-      )}
-    </div>
+      <footer className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500"><span>Showing {filtered.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{Math.min(page * PAGE_SIZE, filtered.length)} of {filtered.length} orders</span><nav aria-label="Order pages" className="flex items-center gap-1"><button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 disabled:opacity-40"><ChevronLeft size={13} /></button>{Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} aria-current={page === number ? 'page' : undefined} onClick={() => setPage(number)} className={cn('min-w-7 rounded-md border px-2 py-1 text-[11px]', page === number ? 'border-violet-600 bg-violet-600 font-semibold text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')}>{number}</button>)}<button aria-label="Next page" disabled={page >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 disabled:opacity-40"><ChevronRight size={13} /></button></nav></footer>
+
+      {assignOrder && <AssignOperatorModal order={assignOrder} onClose={() => setAssignOrder(null)} onSuccess={() => { setAssignOrder(null); refetch() }} />}
+      {overrideOrder && <OverrideStatusModal order={overrideOrder} onClose={() => setOverrideOrder(null)} onSuccess={() => { setOverrideOrder(null); refetch() }} />}
+      {viewOrder && <OrderDetailsModal order={viewOrder} onClose={() => setViewOrder(null)} />}
+    </main>
   )
 }
 
