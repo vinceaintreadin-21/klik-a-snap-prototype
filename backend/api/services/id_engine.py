@@ -127,8 +127,11 @@ def process_single_photo(image_path, order_id):
     started = perf_counter()
     attempt = ProcessingAttempt(
         order_id=order_id,
+        started_at=timezone.now(),
         outcome=ProcessingAttempt.Outcome.ERROR,
         fail_reason="unexpected_error",
+        qr_detected=False,
+        record_matched=False,
     )
 
     try:
@@ -152,6 +155,7 @@ def process_single_photo(image_path, order_id):
         raise
     finally:
         attempt.elapsed_ms = round((perf_counter() - started) * 1000)
+        attempt.finished_at = timezone.now()
 
         try:
             attempt.save()
@@ -226,6 +230,7 @@ def _process_single_photo(image_path, order_id, attempt):
 
     # --- Step 1: QR Detection ---
     data = _read_photo_qr(img)
+    attempt.qr_detected = bool(data)
     print(f"DEBUG: QR data detected: '{data}'")
 
     if not data:
@@ -261,6 +266,7 @@ def _process_single_photo(image_path, order_id, attempt):
     subject.save(update_fields=["original_photo_url"])
 
     attempt.subject = subject
+    attempt.record_matched = True
 
     # --- Step 3: Crop face ---
     cropped_path, face_found, detector, confidence = _crop_face(order_id, img, image_path)

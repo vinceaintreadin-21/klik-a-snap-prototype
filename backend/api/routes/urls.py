@@ -32,7 +32,8 @@ from api.views.institution_views import (
 
 from api.views.analytics_views import (
     get_analytics_overview, get_orders_per_month, get_manual_review_rate,
-    get_avg_turnaround, get_pipeline_metrics
+    get_avg_turnaround, get_pipeline_metrics, get_sla_metrics,
+    get_quality_metrics, get_operator_productivity,
 )
 
 from api.views.logs_views import (
@@ -152,5 +153,8 @@ urlpatterns = [
     
     path('orders/<int:order_id>/print-sheets/download/', download_print_sheets, name='download_print_sheets'),
 
-    path('admin/analytics/pipeline-metrics', get_pipeline_metrics, name='pipeline-metrics')
+    path('admin/analytics/pipeline-metrics/', get_pipeline_metrics, name='pipeline-metrics'),
+    path("admin/analytics/sla/", get_sla_metrics, name="analytics-sla"),
+    path('admin/analytics/quality/', get_quality_metrics, name='analytics-quality'),
+    path('admin/analytics/operator-productivity/', get_operator_productivity, name='operator-productivity'),
 ]       

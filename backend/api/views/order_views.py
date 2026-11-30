@@ -10,6 +10,7 @@ from api.services.id_engine import finalize_order_production
 from api.services.order_service import create_full_order
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from api.models.orders import Order
+from api.models.quality_event import QualityEvent
 from api.models.subjects import Subject
 from api.services.processing_service import start_processing_queue
 from rest_framework.permissions import IsAuthenticated
@@ -136,7 +137,10 @@ def _list_orders(request):
             )
         fields = ['id', 'school_name', 'batch_name', 'status', 'created_at', 'deadline', 'total_students']
         if profile.role == UserProfile.Role.OPERATOR:
-            fields += ['processed_count', 'manual_review_count', 'has_layout']
+            fields += [
+                'processed_count', 'manual_review_count', 'has_layout',
+                'institution__name', 'institution__logo_url',
+            ]
         result = orders.values(*fields)
 
         order_list = [
@@ -194,7 +198,8 @@ def _create_order(request):
             school_name=school_name,
             batch_name=batch_name,
             student_list=students,
-            institution=institution
+            institution=institution,
+            created_by=request.user,
         )
 
         # Return the same structure as _list_orders so the UI doesn't break
@@ -927,9 +932,27 @@ def download_print_sheets(request, order_id):
     try:
         sheet_paths = compose_print_sheet(order_id)
     except Exception as e:
+        QualityEvent.objects.create(
+            order=order,
+            institution=order.institution,
+            event_type=QualityEvent.EventType.PREPRINT_ERROR,
+            stage=QualityEvent.Stage.PREPRINT,
+            code="print_sheet_generation_failed",
+            message=str(e),
+            created_by=request.user,
+        )
         return Response({'error': f'Print sheet generation failed: {str(e)}'}, status=500)
 
     if not sheet_paths:
+        QualityEvent.objects.create(
+            order=order,
+            institution=order.institution,
+            event_type=QualityEvent.EventType.PREPRINT_ERROR,
+            stage=QualityEvent.Stage.PREPRINT,
+            code="no_print_sheets_generated",
+            message="No processed subjects found to generate print sheets.",
+            created_by=request.user,
+        )
         return Response({'error': 'No processed subjects found to generate print sheets.'}, status=404)
 
     zip_buffer = BytesIO()
@@ -941,12 +964,44 @@ def download_print_sheets(request, order_id):
                     res = requests.get(path_or_url, timeout=15)
                     if res.status_code == 200:
                         zf.writestr(filename, res.content)
+                    else:
+                        QualityEvent.objects.create(
+                            order=order,
+                            institution=order.institution,
+                            event_type=QualityEvent.EventType.PREPRINT_ERROR,
+                            stage=QualityEvent.Stage.PREPRINT,
+                            code="print_sheet_download_failed",
+                            message=f"Print sheet download returned HTTP {res.status_code}.",
+                            details={"filename": filename},
+                            created_by=request.user,
+                        )
                 else:
                     abs_path = os.path.join(settings.MEDIA_ROOT, path_or_url.lstrip('/'))
                     if os.path.exists(abs_path):
                         zf.write(abs_path, arcname=filename)
+                    else:
+                        QualityEvent.objects.create(
+                            order=order,
+                            institution=order.institution,
+                            event_type=QualityEvent.EventType.PREPRINT_ERROR,
+                            stage=QualityEvent.Stage.PREPRINT,
+                            code="print_sheet_file_missing",
+                            message="A generated print sheet could not be found on disk.",
+                            details={"filename": filename},
+                            created_by=request.user,
+                        )
             except Exception as e:
                 print(f"Skipping sheet {filename}: {e}")
+                QualityEvent.objects.create(
+                    order=order,
+                    institution=order.institution,
+                    event_type=QualityEvent.EventType.PREPRINT_ERROR,
+                    stage=QualityEvent.Stage.PREPRINT,
+                    code="print_sheet_packaging_failed",
+                    message=str(e),
+                    details={"filename": filename},
+                    created_by=request.user,
+                )
 
     zip_buffer.seek(0)
     response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')

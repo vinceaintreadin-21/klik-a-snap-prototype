@@ -9,10 +9,13 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 from django.utils.crypto import get_random_string
+from django.db.models import Count, Q
 from api.models.user_profile import UserProfile
 from api.models.orders import Order
+from api.models.subjects import Subject
 from api.models.admin_audit_log import AdminAuditLog 
 from api.utils.emails import send_transactional_email
+from api.utils.date_ranges import apply_period_bounds, get_period_bounds
 
 def is_admin(user): 
     try:
@@ -28,16 +31,31 @@ def get_operators(request):
     
     operators = UserProfile.objects.filter(
         role = UserProfile.Role.OPERATOR
-    ).select_related('user', 'deactivated_by').values(
+    ).select_related('user', 'deactivated_by').annotate(
+        order_count=Count('user__assigned_orders', distinct=True),
+        active_order_count=Count(
+            'user__assigned_orders',
+            filter=~Q(user__assigned_orders__status__in=[
+                Order.Status.COMPLETED,
+                Order.Status.CANCELLED,
+                Order.Status.FAILED,
+            ]),
+            distinct=True,
+        ),
+    ).values(
         'id',
         'user__id',
         'user__username',
+        'user__first_name',
+        'user__last_name',
         'user__email',
         'user__date_joined',
         'is_active',
         'last_password_reset',
         'deactivated_at',
         'deactivated_by__username',
+        'order_count',
+        'active_order_count',
     )
     
     return Response(list(operators))
@@ -50,9 +68,10 @@ def create_operator(request):
     
     username = request.data.get('username', '').strip()
     email = request.data.get('email', '').strip()
+    full_name = request.data.get('full_name', '').strip()
     
-    if not username or not email:
-        return Response({'error': 'Username and email are required'}, status=400)
+    if not full_name or not username or not email:
+        return Response({'error': 'Full name, username and work email are required'}, status=400)
 
     if User.objects.filter(username=username).exists():
         return Response({'error': 'Username already taken'}, status=400)
@@ -62,9 +81,12 @@ def create_operator(request):
 
 
     #New implementation: Creates user with unusable password, they set it via invite link
+    name_parts = full_name.split(maxsplit=1)
     user = User.objects.create_user(
         username = username,
         email = email,
+        first_name = name_parts[0],
+        last_name = name_parts[1] if len(name_parts) > 1 else '',
         password=None,
         is_active=False
     )
@@ -87,13 +109,14 @@ def create_operator(request):
 
     send_transactional_email(
         subject='Your QueueBits Operator Account',
-        message=f'Hi {username},\n\nYour operator account has been created.\n\nSet your password here:\n{invite_url}\n\nThis link expires in 72 hours.',
+        message=f'Hi {full_name},\n\nYour operator account has been created.\n\nSet your password here:\n{invite_url}\n\nThis link expires in 72 hours.',
         recipient_list=[email],
     )
     
     return Response({
         'message': 'Operator created. Activation email sent.',
         'operator_id': profile.id,
+        'full_name': full_name,
         'username': user.username,
         'email': user.email,
     }, status = 201)
@@ -236,32 +259,37 @@ def get_all_orders(request):
             'error': 'Admin access required'
         }, status=403)
     
-    orders = Order.objects.select_related('institution', 'assigned_operator').values(
+    start, end, error = get_period_bounds(request)
+    if error:
+        return Response(error, status=400)
+
+    orders = Order.objects.select_related('institution', 'assigned_operator').annotate(
+        processed_count=Count(
+            'subjects',
+            filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED),
+        ),
+    ).values(
         'id',
         'institution_id',
         'institution__name',
         'school_name',
         'batch_name',
         'student_count',
+        'processed_count',
         'status',
         'deadline',
         'created_at',
+        'completed_at',
         'assigned_operator__username'
     )
 
     status_filter = request.query_params.get('status')
     institution_id = request.query_params.get('institution_id')
-    date_from = request.query_params.get('date_from')
-    date_to = request.query_params.get('date_to')
-
     if status_filter:
         orders = orders.filter(status=status_filter.upper())
     if institution_id:
         orders = orders.filter(institution_id=institution_id)
-    if date_from:
-        orders = orders.filter(created_at__date__gte=date_from)
-    if date_to:
-        orders = orders.filter(created_at__date__lte=date_to)
+    orders = apply_period_bounds(orders, 'created_at', start, end)
     
     orders = orders.order_by('-created_at')
     

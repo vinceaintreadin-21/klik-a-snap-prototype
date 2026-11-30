@@ -15,6 +15,7 @@ from rest_framework.response import Response
 
 from api.models.orders import Order
 from api.models.subjects import Subject
+from api.models.quality_event import QualityEvent
 from api.services.qr_service import generate_student_qr
 from api.utils.permissions import check_order_access, check_student_access, OrderAction
 
@@ -279,6 +280,8 @@ def request_revision(request, student_id):
     return _flag_subject_for_review(
         subject, request.data.get("reason", "revision_requested"),
         allowed_statuses=(Order.Status.PROOFING,),
+        quality_event_type=QualityEvent.EventType.REVISION_REQUESTED,
+        actor=request.user,
     )
 
 
@@ -295,7 +298,14 @@ def reject_subject_photo(request, student_id):
     )
 
 
-def _flag_subject_for_review(subject, reason, *, allowed_statuses):
+def _flag_subject_for_review(
+    subject,
+    reason,
+    *,
+    allowed_statuses,
+    quality_event_type=None,
+    actor=None,
+):
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 100:
         return Response({"error": "Provide a revision reason of 1 to 100 characters"}, status=400)
 
@@ -314,6 +324,18 @@ def _flag_subject_for_review(subject, reason, *, allowed_statuses):
         )
         if not updated:
             return Response({"error": "Subject not found"}, status=404)
+
+        if quality_event_type:
+            QualityEvent.objects.create(
+                order=order,
+                subject=subject,
+                institution=order.institution,
+                event_type=quality_event_type,
+                stage=QualityEvent.Stage.CLIENT_PROOFING,
+                code="client_revision_requested",
+                message=reason.strip(),
+                created_by=actor,
+            )
 
     return Response({"id": subject.pk, "photo_status": Subject.PhotoStatus.MANUAL_REVIEW})
 

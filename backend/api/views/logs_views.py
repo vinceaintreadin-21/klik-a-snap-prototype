@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from api.models.processing_log import ProcessingLog 
 from api.models.admin_audit_log import AdminAuditLog 
 from api.models.user_profile import UserProfile 
+from api.utils.date_ranges import apply_period_bounds, get_period_bounds
 
 def is_admin(user):
     try:
@@ -19,22 +20,21 @@ def get_processing_logs(request):
             'error': 'Admin access required'
         }, status=403)
     
+    start, end, error = get_period_bounds(request)
+    if error:
+        return Response(error, status=400)
+
     logs = ProcessingLog.objects.select_related('order', 'created_by').all()
 
     #Optional filters
     order_id = request.query_params.get('order_id')
     level = request.query_params.get('level')
-    date_from = request.query_params.get('date_from')
-    date_to = request.query_params.get('date_to')
 
     if order_id:
         logs = logs.filter(order_id=order_id)
     if level:
         logs = logs.filter(level=level.upper())
-    if date_from:
-        logs = logs.filter(created_at__gte=date_from)
-    if date_to:
-        logs = logs.filter(created_at__date__lte=date_to)
+    logs = apply_period_bounds(logs, 'created_at', start, end)
 
     logs = logs.order_by('-created_at')[:100]
 
@@ -61,21 +61,20 @@ def get_error_logs(request):
             'error': 'Admin access required'
         }, status=403)
 
+    start, end, error = get_period_bounds(request)
+    if error:
+        return Response(error, status=400)
+
     logs = ProcessingLog.objects.select_related('order', 'created_by').filter(
         level__in=['ERROR', 'CRITICAL']
     )
 
     #Optional filters
     order_id = request.query_params.get('order_id')
-    date_from = request.query_params.get('date_from')
-    date_to = request.query_params.get('date_to')
 
     if order_id:
         logs = logs.filter(order=order_id)
-    if date_from:
-        logs = logs.filter(created_at__date__gte=date_from)
-    if date_to:
-        logs = logs.filter(created_at__date__lte=date_to)
+    logs = apply_period_bounds(logs, 'created_at', start, end)
     
     logs = logs.order_by('-created_at')[:100]
 
@@ -104,14 +103,16 @@ def get_audit_logs(request):
             'error': 'Admin access required'
         }, status=403)
     
+    start, end, error = get_period_bounds(request)
+    if error:
+        return Response(error, status=400)
+
     logs = AdminAuditLog.objects.select_related('admin_user').all()
 
     #Optional filters
     admin_username = request.query_params.get('admin_user')
     action = request.query_params.get('action')
     target_model = request.query_params.get('target_model')
-    date_from = request.query_params.get('date_from')
-    date_to = request.query_params.get('date_to')
 
     if admin_username:
         logs = logs.filter(admin_user__username=admin_username)
@@ -119,10 +120,7 @@ def get_audit_logs(request):
         logs = logs.filter(action=action.upper())
     if target_model:
         logs = logs.filter(target_model=target_model.upper())
-    if date_from:
-        logs = logs.filter(created_at__date__gte=date_from)
-    if date_to:
-        logs = logs.filter(created_at__date__lte=date_to)
+    logs = apply_period_bounds(logs, 'created_at', start, end)
 
     logs = logs.order_by('-created_at')[:100]
 
