@@ -18,8 +18,6 @@ const LayoutConfigModal = ({ orderId, onClose }: { orderId: number; onClose: () 
     setCardHeight,
     zoom,
     setZoom,
-    toggles,
-    setToggles,
     elements,
     activeFields,
     getElementRef, importedFields,
@@ -160,27 +158,9 @@ const LayoutConfigModal = ({ orderId, onClose }: { orderId: number; onClose: () 
             </div>
           </div>
 
-          {/* 3. Visible Fields */}
+          {/* 3. Canvas Settings */}
           <div>
-            <h3 className="text-[10px] font-black text-gray-400 uppercase mb-3">3. Visible Fields</h3>
-            <div className="space-y-2">
-              {(Object.keys(toggles) as (keyof typeof toggles)[]).map((key) => (
-                <label key={key} className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={toggles[key]}
-                    onChange={(e) => setToggles((prev) => ({ ...prev, [key]: e.target.checked }))}
-                    className="rounded"
-                  />
-                  {key.replace('show_', '').replace(/_/g, ' ')}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* 4. Canvas Settings */}
-          <div>
-            <h3 className="text-[10px] font-black text-gray-400 uppercase mb-2">4. Canvas Settings</h3>
+            <h3 className="text-[10px] font-black text-gray-400 uppercase mb-2">3. Canvas Settings</h3>
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-1">
                 {presets.map((p) => (
