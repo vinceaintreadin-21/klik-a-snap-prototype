@@ -5,6 +5,13 @@ import api from "../utils/api";
 
 export interface StudentForOrder {
     id: number
+    processing_attempt_id?: number
+    decoded_qr_data?: string
+    processing_stage?: string
+    processing_time?: string
+    processing_elapsed_ms?: number
+    processing_tries?: number
+    source_photo_corrupt?: boolean
     student_id: string 
     full_name: string 
     grade_level: string 

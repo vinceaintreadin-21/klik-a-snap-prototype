@@ -20,6 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgles2 \
     libglib2.0-0 \
     libusb-1.0-0 \
+    ca-certificates \
+    fonts-dejavu-core \
+    fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -41,4 +44,4 @@ RUN DATABASE_URL="sqlite:////tmp/build.db" \
 EXPOSE 8000
 
 # ── Startup ────────────────────────────────────────────────────────────────────
-CMD ["sh", "-c", "python manage.py makemigrations api && python manage.py migrate --plan && python manage.py migrate && python manage.py check && python manage.py seed_admin_demo && daphne -b 0.0.0.0 -p ${PORT:-8000} core.asgi:application"]
+CMD ["sh", "-c", "python manage.py migrate && python manage.py check && exec daphne -b 0.0.0.0 -p ${PORT:-8000} core.asgi:application"]

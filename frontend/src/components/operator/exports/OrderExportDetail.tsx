@@ -9,23 +9,28 @@ import {
   getInstitutionName,
   getSubjectTotalCount,
 } from "./exportTypes";
-import { downloadOrderZip, fetchOrderSubjects, downloadPrintSheets } from "../../../utils/exportApi";
+import { fetchOrderSubjects, downloadPrintSheets, downloadPrintSheetsPdf } from "../../../utils/exportApi";
 import { StudentTable } from "./StudentTable";
 import { cn } from "../../../lib/utils";
+import api from "../../../utils/api";
 
 interface OrderExportDetailProps {
   order: ExportOrder;
   onBack: () => void;
+  onOrderStatusChanged?: (status: string) => void;
 }
 
 const APPROVAL_CONFIG = {
   completed: { label: "Completed", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", icon: CheckCircle2 },
-  approved: { label: "Approved", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", icon: CheckCircle2 },
+  approved: { label: "Approved", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", icon: CheckCircle2 },
+  printing: { label: "Printing", color: "text-orange-700", bg: "bg-orange-50 border-orange-200", icon: Printer },
+  proofing: { label: "Proofing", color: "text-violet-700", bg: "bg-violet-50 border-violet-200", icon: Eye },
+  processing: { label: "Processing", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", icon: Loader2 },
   awaiting_approval: { label: "Awaiting Approval", color: "text-amber-700", bg: "bg-amber-50 border-amber-200", icon: Clock },
   reviewing: { label: "Reviewing", color: "text-gray-600", bg: "bg-gray-50 border-gray-200", icon: Eye },
 };
 
-export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
+export function OrderExportDetail({ order, onBack, onOrderStatusChanged }: OrderExportDetailProps) {
   const [subjects, setSubjects] = useState<ExportSubject[]>(order.students || []);
   const [loadingSubjects, setLoadingSubjects] = useState<boolean>(!order.students?.length);
   const [subjectError, setSubjectError] = useState<string | null>(null);
@@ -35,13 +40,37 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
 
   const [isDownloadingSheets, setIsDownloadingSheets] = useState(false);
   const [sheetDownloadError, setSheetDownloadError] = useState<string | null>(null);
+  const [isCompleting, setIsCompleting] = useState(false);
+  const [completeError, setCompleteError] = useState<string | null>(null);
 
-  const status = getOrderStatus(order);
+  const [status, setStatus] = useState(() => getOrderStatus(order));
   const enabled = isExportEnabled(status);
   const cfg = APPROVAL_CONFIG[status as keyof typeof APPROVAL_CONFIG] || APPROVAL_CONFIG.reviewing;
 
   const schoolName = getInstitutionName(order);
   const totalSubjects = getSubjectTotalCount(order);
+
+  useEffect(() => {
+    setStatus(getOrderStatus(order));
+  }, [order.id, order.status]);
+
+  const updateStatus = (nextStatus: string) => {
+    setStatus(nextStatus.toLowerCase());
+    onOrderStatusChanged?.(nextStatus);
+  };
+
+  const handleCompleteOrder = async () => {
+    setIsCompleting(true);
+    setCompleteError(null);
+    try {
+      const response = await api.post(`/orders/${order.id}/complete/`, { expected_status: "PRINTING" });
+      updateStatus(response.data.status || "COMPLETED");
+    } catch (error: any) {
+      setCompleteError(error.response?.data?.error || "Could not mark this order complete.");
+    } finally {
+      setIsCompleting(false);
+    }
+  };
 
   // Fetch subjects from backend on component mount
   useEffect(() => {
@@ -60,14 +89,16 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
   }, [order.id]);
 
   const processed = subjects.filter((s) => s.photo_status === "PROCESSED");
+  const printSheetCount = Math.ceil(processed.length / 5);
   const manualCount = subjects.filter((s) => s.photo_status === "MANUAL_REVIEW").length;
   const approvedBy = order.approved_by || order.approvedBy;
 
-  const handleDownloadZip = async () => {
+  const handleDownloadPngSheets = async () => {
     setIsDownloading(true);
     setDownloadError(null);
     try {
-      await downloadOrderZip(String(order.id));
+      await downloadPrintSheets(String(order.id));
+      if (status === "approved") updateStatus("PRINTING");
     } catch (err: any) {
       setDownloadError(err.message || "Failed to download ZIP archive");
     } finally {
@@ -79,7 +110,8 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
     setIsDownloadingSheets(true);
     setSheetDownloadError(null);
     try {
-      await downloadPrintSheets(String(order.id));
+      await downloadPrintSheetsPdf(String(order.id));
+      if (status === "approved") updateStatus("PRINTING");
     } catch (err: any) {
       setSheetDownloadError(err.message || "Failed to download print sheets");
     } finally {
@@ -116,48 +148,57 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
               )}
             </div>
           </div>
+          {status === "printing" && (
+            <button type="button" onClick={handleCompleteOrder} disabled={isCompleting}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60">
+              {isCompleting ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+              {isCompleting ? "Completing…" : "Complete Order"}
+            </button>
+          )}
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 overflow-y-auto px-8 py-6 space-y-5">
-          <div className={cn("rounded-2xl border p-5 flex items-start gap-5", enabled ? "bg-white border-gray-100 shadow-sm" : "bg-gray-50 border-gray-100")}>
-            <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0", enabled ? "bg-blue-50" : "bg-gray-100")}>
-              <Package size={22} className={enabled ? "text-blue-600" : "text-gray-400"} />
+      <main className="flex-1 overflow-y-auto px-5 py-4 lg:px-7">
+        <div className="mx-auto max-w-6xl space-y-3">
+          {completeError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[10px] text-red-700">{completeError}</div>}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className={cn("rounded-xl border p-3 flex items-start gap-3", enabled ? "bg-white border-purple-200 shadow-sm" : "bg-slate-50 border-slate-200")}>
+            <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", enabled ? "bg-purple-50" : "bg-gray-100")}>
+              <Package size={18} className={enabled ? "text-purple-600" : "text-gray-400"} />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <h2 className={cn("text-[15px] font-semibold", enabled ? "text-gray-900" : "text-gray-500")}>Final ID Cards ZIP</h2>
-                  <p className={cn("text-[12px] mt-0.5", enabled ? "text-gray-500" : "text-gray-400")}>
-                    {enabled ? `${processed.length} processed subject${processed.length !== 1 ? "s" : ""} will be bundled into the archive` : getDisabledReason(status)}
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className={cn("text-[12px] font-semibold", enabled ? "text-slate-900" : "text-gray-500")}>Print Sheets · ZIP of PNGs</h2>
+                  <p className={cn("text-[9px] mt-0.5", enabled ? "text-slate-500" : "text-gray-400")}>
+                    {enabled ? `${printSheetCount} PNG sheet${printSheetCount === 1 ? "" : "s"} · up to 5 IDs front and back per image` : getDisabledReason(status)}
                   </p>
                 </div>
                 <button
                   disabled={!enabled || isDownloading}
-                  onClick={handleDownloadZip}
+                  onClick={handleDownloadPngSheets}
                   className={cn(
-                    "flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all shrink-0",
+                    "flex items-center gap-1.5 px-3 py-2 rounded-lg text-[10px] font-semibold transition-all shrink-0",
                     enabled && !isDownloading
-                      ? "bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-200 active:scale-95"
+                      ? "bg-purple-600 hover:bg-purple-700 text-white active:scale-95"
                       : "bg-gray-100 text-gray-400 cursor-not-allowed"
                   )}
                 >
-                  {enabled ? <Download size={15} /> : <Lock size={14} />}
-                  {isDownloading ? "Generating ZIP..." : "Download ID Cards (.zip)"}
+                  {enabled ? <Download size={12} /> : <Lock size={12} />}
+                  {isDownloading ? "Preparing PNG ZIP..." : "Download PNG ZIP"}
                 </button>
               </div>
 
               {downloadError && (
-                <div className="mt-3 p-3 bg-red-50 border border-red-100 text-red-700 text-[12px] rounded-xl">
+                <div className="mt-2 p-2 bg-red-50 border border-red-100 text-red-700 text-[9px] rounded-lg">
                   {downloadError}
                 </div>
               )}
 
               {enabled && manualCount > 0 && (
-                <div className="mt-3 flex items-start gap-2 p-3 bg-amber-50 border border-amber-100 rounded-xl">
-                  <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
-                  <p className="text-[12px] text-amber-800">
+                <div className="mt-2 flex items-start gap-2 p-2 bg-amber-50 border border-amber-100 rounded-lg">
+                  <AlertTriangle size={12} className="text-amber-500 shrink-0 mt-0.5" />
+                  <p className="text-[9px] text-amber-800">
                     <strong>{manualCount} subject{manualCount > 1 ? "s" : ""}</strong> {manualCount > 1 ? "are" : "is"} in Manual Review and will not be included in the ZIP.
                   </p>
                 </div>
@@ -166,17 +207,17 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
           </div>
 
           {/* Print Sheets Download */}
-          <div className={cn("rounded-2xl border p-5 flex items-start gap-5", enabled ? "bg-white border-gray-100 shadow-sm" : "bg-gray-50 border-gray-100")}>
-            <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0", enabled ? "bg-violet-50" : "bg-gray-100")}>
-              <Printer size={22} className={enabled ? "text-violet-600" : "text-gray-400"} />
+          <div className={cn("rounded-xl border p-3 flex items-start gap-3", enabled ? "bg-white border-purple-200 shadow-sm" : "bg-slate-50 border-slate-200")}>
+            <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", enabled ? "bg-violet-50" : "bg-gray-100")}>
+              <Printer size={18} className={enabled ? "text-violet-600" : "text-gray-400"} />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <h2 className={cn("text-[15px] font-semibold", enabled ? "text-gray-900" : "text-gray-500")}>Print-Ready Sheets</h2>
-                  <p className={cn("text-[12px] mt-0.5", enabled ? "text-gray-500" : "text-gray-400")}>
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className={cn("text-[12px] font-semibold", enabled ? "text-slate-900" : "text-gray-500")}>Print-Ready Sheets · PDF</h2>
+                  <p className={cn("text-[9px] mt-0.5", enabled ? "text-slate-500" : "text-gray-400")}>
                     {enabled
-                      ? "5-up layout: front row + back row (rotated 180°) for duplex cut-sheet printing"
+                      ? "One page per 5 IDs · front and back rows for duplex printing"
                       : getDisabledReason(status)}
                   </p>
                 </div>
@@ -184,27 +225,28 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
                   disabled={!enabled || isDownloadingSheets}
                   onClick={handleDownloadPrintSheets}
                   className={cn(
-                    "flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all shrink-0",
+                    "flex items-center gap-1.5 px-3 py-2 rounded-lg text-[10px] font-semibold transition-all shrink-0",
                     enabled && !isDownloadingSheets
-                      ? "bg-violet-600 hover:bg-violet-700 text-white shadow-sm shadow-violet-200 active:scale-95"
+                      ? "bg-violet-600 hover:bg-violet-700 text-white active:scale-95"
                       : "bg-gray-100 text-gray-400 cursor-not-allowed"
                   )}
                 >
-                  {enabled ? <Download size={15} /> : <Lock size={14} />}
-                  {isDownloadingSheets ? "Generating Sheets..." : "Download Print Sheets (.zip)"}
+                  {enabled ? <Download size={12} /> : <Lock size={12} />}
+                  {isDownloadingSheets ? "Preparing PDF..." : "Download PDF"}
                 </button>
               </div>
               {sheetDownloadError && (
-                <div className="mt-3 p-3 bg-red-50 border border-red-100 text-red-700 text-[12px] rounded-xl">
+                <div className="mt-2 p-2 bg-red-50 border border-red-100 text-red-700 text-[9px] rounded-lg">
                   {sheetDownloadError}
                 </div>
               )}
             </div>
           </div>
+          </div>
 
 
           {loadingSubjects ? (
-            <div className="py-16 flex flex-col items-center justify-center gap-2 text-sm text-gray-400">
+            <div className="rounded-xl border border-purple-100 bg-white py-16 flex flex-col items-center justify-center gap-2 text-sm text-gray-400">
               <Loader2 size={20} className="animate-spin text-blue-600" />
               Loading subject records...
             </div>
@@ -213,27 +255,8 @@ export function OrderExportDetail({ order, onBack }: OrderExportDetailProps) {
           ) : (
             <StudentTable subjects={subjects} />
           )}
-        </div>
-
-        <div className="w-[240px] shrink-0 border-l border-gray-100 bg-white overflow-y-auto px-5 py-5 space-y-5">
-          <div>
-            <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Export Summary</div>
-            <div className="space-y-2.5">
-              {[
-                { label: "Total subjects", value: String(totalSubjects), color: "text-gray-900" },
-                { label: "Processed", value: String(processed.length), color: "text-emerald-600" },
-                { label: "Manual Review", value: String(manualCount), color: manualCount > 0 ? "text-amber-600" : "text-gray-400" },
-                { label: "In ZIP", value: enabled ? String(processed.length) : "—", color: enabled ? "text-blue-700 font-bold" : "text-gray-400" },
-              ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
-                  <span className="text-[12px] text-gray-500">{row.label}</span>
-                  <span className={cn("text-[13px] font-semibold", row.color)}>{row.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
       </div>
+      </main>
     </div>
   );
 }

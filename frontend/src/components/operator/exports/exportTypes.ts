@@ -115,13 +115,15 @@ export function getSubjectTotalCount(order: ExportOrder): number {
 export function isExportEnabled(status?: string): boolean {
   if (!status) return false;
   const s = status.toLowerCase();
-  return s === "approved" || s === "completed";
+  return s === "approved" || s === "printing" || s === "completed";
 }
 
 export function getDisabledReason(status?: string): string | null {
   if (!status) return "Order status unknown";
   const s = status.toLowerCase();
   if (s === "awaiting_approval") return "Waiting for client approval";
+  if (s === "proofing") return "Waiting for client approval";
+  if (s === "processing") return "Photos still processing";
   if (s === "reviewing") return "Order not yet reviewed or approved";
   return null;
 }

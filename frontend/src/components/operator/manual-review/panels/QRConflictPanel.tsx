@@ -40,7 +40,9 @@ export function QRConflictPanel({ orderId, subject, onResolved, onReject }: QRCo
     try {
       const formData = new FormData()
       formData.append('student_id', String(selectedId))
-      if (subject.original_photo_url) {
+      if (subject.processing_attempt_id) {
+        formData.append('processing_attempt_id', String(subject.processing_attempt_id))
+      } else if (subject.original_photo_url) {
         const blob = await fetch(subject.original_photo_url).then(r => r.blob())
         formData.append('photo', blob, `${subject.student_id}.jpg`)
       }
@@ -61,22 +63,22 @@ export function QRConflictPanel({ orderId, subject, onResolved, onReject }: QRCo
       <div className="px-5 pt-5 pb-3 border-b border-gray-100">
         <div className="flex items-center gap-2 mb-1">
           <QrCode size={14} className="text-orange-500" />
-          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">QR Conflict Resolver</span>
+          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">QR Not in List</span>
         </div>
         <p className="text-[12px] text-gray-400 leading-snug">
-          QR was decoded but matched no subject in this order.
+          A QR code was detected, but it does not match a subject in this order.
         </p>
       </div>
 
       <div className="mx-5 mt-4 p-3 bg-orange-50 border border-orange-100 rounded-xl">
         <div className="flex items-center gap-1.5 mb-1">
           <QrCode size={11} className="text-orange-400" />
-          <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest">Decoded QR Value</span>
+          <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest">QR Status</span>
         </div>
         <code className="text-sm font-mono font-bold text-orange-900 break-all">
-          {subject.fail_reason === 'qr_not_found' ? 'QR data not in order' : subject.student_id}
+          {subject.decoded_qr_data || 'QR detected, but not in this order'}
         </code>
-        <p className="text-[11px] text-orange-500 mt-1">No subject record matches this code.</p>
+        <p className="text-[11px] text-orange-500 mt-1">Assign this photo to the correct subject record.</p>
       </div>
 
       <div className="px-5 py-4 flex-1 flex flex-col gap-2 overflow-hidden">
@@ -125,11 +127,11 @@ export function QRConflictPanel({ orderId, subject, onResolved, onReject }: QRCo
           {loading ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={15} />}
           Resolve & Reprocess
         </button>
-        <button onClick={onReject}
+        {!subject.processing_attempt_id && <button onClick={onReject}
           className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50 transition-all">
           <X size={13} />
           Reject Photo
-        </button>
+        </button>}
       </div>
     </div>
   )

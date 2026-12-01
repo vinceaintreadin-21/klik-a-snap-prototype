@@ -1,7 +1,7 @@
-from django.http import JsonResponse, HttpResponse
+from django.http import FileResponse, JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from django.db.models import Count, Q, Exists, OuterRef
+from django.db.models import Count, F, Q, Exists, OuterRef
 from api.models.id_layout import IDLayout
 from api.services.order_workflow import get_order_workflow
 from django.db import transaction
@@ -12,6 +12,7 @@ from rest_framework.decorators import api_view, permission_classes, parser_class
 from api.models.orders import Order
 from api.models.quality_event import QualityEvent
 from api.models.subjects import Subject
+from api.models.processing_attempt import ProcessingAttempt
 from api.services.processing_service import start_processing_queue
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -124,6 +125,13 @@ def _list_orders(request):
             ).filter(institution=profile.institution)
 
         if profile.role == UserProfile.Role.OPERATOR:
+            active_revision = (
+                Q(subjects__client_revision_requested_at__isnull=False)
+                & (
+                    Q(subjects__client_revision_resolved_at__isnull=True)
+                    | Q(subjects__client_revision_resolved_at__lt=F('subjects__client_revision_requested_at'))
+                )
+            )
             orders = orders.annotate(
                 processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED)),
                 manual_review_count=Count('subjects', filter=(
@@ -134,11 +142,28 @@ def _list_orders(request):
                 has_layout=Exists(IDLayout.objects.filter(
                     order_id=OuterRef('pk'), side='FRONT', background_image_url__isnull=False
                 ).exclude(background_image_url='')),
+                revision_pending_count=Count('subjects', filter=active_revision),
+                reviewed_count=Count(
+                    'subjects',
+                    filter=Q(subjects__operator_reviewed_at__isnull=False)
+                    & ~active_revision
+                    & Q(subjects__is_approved=False),
+                ),
+                awaiting_review_count=Count(
+                    'subjects',
+                    filter=Q(subjects__operator_reviewed_at__isnull=True)
+                    & ~active_revision
+                    & Q(subjects__is_approved=False),
+                ),
             )
-        fields = ['id', 'school_name', 'batch_name', 'status', 'created_at', 'deadline', 'total_students']
+        fields = [
+            'id', 'school_name', 'batch_name', 'status', 'created_at', 'deadline',
+            'submitted_for_client_at', 'total_students',
+        ]
         if profile.role == UserProfile.Role.OPERATOR:
             fields += [
                 'processed_count', 'manual_review_count', 'has_layout',
+                'revision_pending_count', 'reviewed_count', 'awaiting_review_count',
                 'institution__name', 'institution__logo_url',
             ]
         result = orders.values(*fields)
@@ -154,6 +179,59 @@ def _list_orders(request):
 
     except Exception as e:
         return Response({'error': str(e)}, status=500)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_manual_review_summary(request):
+    """Return operator-scoped manual-review totals, excluding layout setup issues."""
+    try:
+        profile = request.user.profile
+    except UserProfile.DoesNotExist:
+        return Response({'error': 'User profile not found.'}, status=403)
+
+    if profile.role != UserProfile.Role.OPERATOR:
+        return Response({'error': 'Operator access required.'}, status=403)
+
+    subjects = Subject.objects.filter(
+        order__assigned_operator=request.user,
+        photo_status=Subject.PhotoStatus.MANUAL_REVIEW,
+    ).exclude(fail_reason='no_layout')
+
+    known_reasons = {'no_qr', 'qr_not_found', 'no_face', 'error'}
+    by_reason = {reason: 0 for reason in known_reasons}
+    by_order = {}
+
+    grouped = subjects.values('order_id', 'fail_reason').annotate(count=Count('pk'))
+    for row in grouped:
+        reason = row['fail_reason'] if row['fail_reason'] in known_reasons else 'error'
+        count = row['count']
+        by_reason[reason] += count
+        order_id = row['order_id']
+        by_order.setdefault(order_id, {'order_id': order_id, 'total': 0, 'by_reason': {key: 0 for key in known_reasons}})
+        by_order[order_id]['total'] += count
+        by_order[order_id]['by_reason'][reason] += count
+
+    orphan_attempts = ProcessingAttempt.objects.filter(
+        order__assigned_operator=request.user,
+        subject__isnull=True,
+        outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+        fail_reason__in=known_reasons,
+    ).exclude(source_photo_url='').values('order_id', 'fail_reason').annotate(count=Count('pk'))
+    for row in orphan_attempts:
+        order_id = row['order_id']
+        count = row['count']
+        reason = row['fail_reason']
+        by_reason[reason] += count
+        by_order.setdefault(order_id, {'order_id': order_id, 'total': 0, 'by_reason': {key: 0 for key in known_reasons}})
+        by_order[order_id]['total'] += count
+        by_order[order_id]['by_reason'][reason] += count
+
+    return Response({
+        'total': sum(by_reason.values()),
+        'by_reason': by_reason,
+        'orders': list(by_order.values()),
+    })
     
 def _create_order(request):
     try:
@@ -923,9 +1001,11 @@ def download_print_sheets(request, order_id):
     """
     Triggers compose_print_sheet and returns all sheet PNGs as a ZIP.
     """
-    order, err = check_order_access(request, order_id)
+    order, err = check_order_access(request, order_id, action=OrderAction.COMPLETE)
     if err:
         return err
+    if order.status not in (Order.Status.APPROVED, Order.Status.PRINTING, Order.Status.COMPLETED):
+        return Response({'error': 'Print sheets are available after the client approves the order.'}, status=400)
 
     from api.services.id_engine import compose_print_sheet
 
@@ -1004,7 +1084,73 @@ def download_print_sheets(request, order_id):
                 )
 
     zip_buffer.seek(0)
+    if order.status == Order.Status.APPROVED:
+        try:
+            finalize_order_production(
+                order_id,
+                expected_status=Order.Status.APPROVED,
+                print_sheets_prepared=True,
+            )
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=409)
     response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')
     response['Content-Disposition'] = f'attachment; filename="print_sheets_order_{order_id}.zip"'
     return response
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def download_print_sheets_pdf(request, order_id):
+    """Stream a standalone PDF with five front/back ID pairs per page."""
+    order, err = check_order_access(request, order_id, action=OrderAction.COMPLETE)
+    if err:
+        return err
+    if order.status not in (Order.Status.APPROVED, Order.Status.PRINTING, Order.Status.COMPLETED):
+        return Response({'error': 'Print-ready PDFs are available after the client approves the order.'}, status=400)
+
+    from api.services.id_engine import compose_print_sheet_pdf
+
+    try:
+        pdf_file = compose_print_sheet_pdf(order_id)
+    except Exception as exc:
+        QualityEvent.objects.create(
+            order=order,
+            institution=order.institution,
+            event_type=QualityEvent.EventType.PREPRINT_ERROR,
+            stage=QualityEvent.Stage.PREPRINT,
+            code="print_sheet_pdf_generation_failed",
+            message=str(exc),
+            created_by=request.user,
+        )
+        return Response({'error': f'Print-ready PDF generation failed: {str(exc)}'}, status=500)
+
+    if pdf_file is None:
+        QualityEvent.objects.create(
+            order=order,
+            institution=order.institution,
+            event_type=QualityEvent.EventType.PREPRINT_ERROR,
+            stage=QualityEvent.Stage.PREPRINT,
+            code="no_print_sheet_pdf_generated",
+            message="No processed subjects were available to generate the print-ready PDF.",
+            created_by=request.user,
+        )
+        return Response({'error': 'No processed subjects found to generate the print-ready PDF.'}, status=404)
+
+    if order.status == Order.Status.APPROVED:
+        try:
+            finalize_order_production(
+                order_id,
+                expected_status=Order.Status.APPROVED,
+                print_sheets_prepared=True,
+            )
+        except ValueError as exc:
+            pdf_file.close()
+            return Response({'error': str(exc)}, status=409)
+
+    return FileResponse(
+        pdf_file,
+        as_attachment=True,
+        filename=f'print_sheets_order_{order_id}.pdf',
+        content_type='application/pdf',
+    )
 

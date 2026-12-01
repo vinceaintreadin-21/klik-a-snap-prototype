@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Check, LayoutTemplate, ArrowRight, Loader2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react'
 import { useStudentsForOrder } from '../../../hooks/useUploadPhotos'
 import api from '../../../utils/api'
 import { cn } from '../../../lib/utils'
@@ -10,7 +9,6 @@ import { Filmstrip } from './Filmstrip'
 import { QRLinkPanel } from './panels/QRLinkPanel'
 import { QRConflictPanel } from './panels/QRConflictPanel'
 import { CropPanel } from './panels/CropPanel'
-import { NoLayoutPanel } from './panels/NoLayoutPanel'
 import { ErrorRetryPanel } from './panels/ErrorRetryPanel'
 
 import {
@@ -22,9 +20,8 @@ type FilterKey = 'all' | IssueType
 const FILTER_TABS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'no_qr', label: 'No QR' },
-  { key: 'qr_not_found', label: 'QR Not Found' },
+  { key: 'qr_not_found', label: 'QR Not in List' },
   { key: 'no_face', label: 'No Face' },
-  { key: 'no_layout', label: 'No Layout' },
   { key: 'error', label: 'Error' },
 ]
 
@@ -35,7 +32,6 @@ interface ReviewInterfaceProps {
 
 export function ReviewInterface({ order, onBack }: ReviewInterfaceProps) {
   const { students, loading } = useStudentsForOrder(order.id)
-  const navigate = useNavigate()
 
   const [filter, setFilter] = useState<FilterKey>('all')
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -47,7 +43,7 @@ export function ReviewInterface({ order, onBack }: ReviewInterfaceProps) {
     () => students.filter(s =>
       s.photo_status === 'MANUAL_REVIEW' ||
       (s.photo_status === 'PENDING' && !s.original_photo_url)
-    ),
+    ).filter(s => s.fail_reason !== 'no_layout'),
     [students],
   )
 
@@ -176,27 +172,6 @@ export function ReviewInterface({ order, onBack }: ReviewInterfaceProps) {
         </div>
       </header>
 
-      {issue === 'no_layout' && (
-        <div className="mx-6 mt-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-4 shrink-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-            <LayoutTemplate size={18} className="text-amber-600" />
-          </div>
-          <div className="flex-1">
-            <div className="text-[13px] font-semibold text-amber-900 mb-0.5">No layout configured for this order</div>
-            <p className="text-[12px] text-amber-700 leading-snug">
-              ID cards cannot be generated until a layout is saved. Go to Layout Builder, save the layout, then re-trigger processing.
-            </p>
-          </div>
-          <button
-            onClick={() => navigate('/operator/layout-builder')}
-            className="shrink-0 flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[12px] font-semibold px-3 py-2 rounded-xl transition-all whitespace-nowrap">
-            <LayoutTemplate size={12} />
-            Layout Builder
-            <ArrowRight size={12} />
-          </button>
-        </div>
-      )}
-
       <div className="flex flex-1 overflow-hidden">
         <PhotoViewer
           key={`photo-${current.id}`}
@@ -215,9 +190,6 @@ export function ReviewInterface({ order, onBack }: ReviewInterfaceProps) {
         )}
         {issue === 'no_face' && (
           <CropPanel key={`panel-${current.id}`} orderId={order.id} subject={current} crop={crop} onResolved={handleResolved} onReject={handleReject} />
-        )}
-        {issue === 'no_layout' && (
-          <NoLayoutPanel key={`panel-${current.id}`} onReject={handleReject} />
         )}
         {issue === 'error' && (
           <ErrorRetryPanel key={`panel-${current.id}`} orderId={order.id} subject={current} onResolved={handleResolved} onReject={handleReject} />

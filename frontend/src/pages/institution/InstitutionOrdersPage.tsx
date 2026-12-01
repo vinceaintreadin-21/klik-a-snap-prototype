@@ -1,12 +1,13 @@
 import { useState, useMemo } from 'react'
 import {
     ChevronRight, ChevronDown, ChevronLeft, Search,
-     Eye, QrCode, ClipboardList,
+     Eye, QrCode, ClipboardList, Plus,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useOrders } from '../../context/OrderContext'
 import { STATUS_CFG } from '../../components/institutions/institutionTypes'
 import api from '../../utils/api'
+import { Link } from 'react-router-dom'
 
 const PER_PAGE = 10
 
@@ -73,9 +74,18 @@ export default function InstitutionOrdersPage() {
         <div className="flex flex-col min-h-full">
             {/* Header */}
             <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                <div className="flex items-center gap-3">
-                    <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Orders</h1>
-                    <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">{orders.length} Total</span>
+                <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Orders</h1>
+                        <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">{orders.length} Total</span>
+                    </div>
+                    <Link
+                        to="/client/orders/new"
+                        className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#7e22ce] px-4 py-2.5 text-[12px] font-semibold text-white shadow-sm transition-colors hover:bg-[#6b21a8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7e22ce] focus-visible:ring-offset-2"
+                    >
+                        <Plus size={14} />
+                        New Order
+                    </Link>
                 </div>
             </div>
 

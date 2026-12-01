@@ -61,6 +61,18 @@ def create_layout(request, order_id):
 
         fields_config = json.loads(request.data.get('fields_config', '{}'))
         bg_file = request.FILES.get('background_image')
+        existing_layout = IDLayout.objects.filter(order=order, side=side).first()
+        previous_layout = None
+        if existing_layout:
+            previous_layout = {
+                'card_width': existing_layout.card_width,
+                'card_height': existing_layout.card_height,
+                'photo_x': existing_layout.photo_x,
+                'photo_y': existing_layout.photo_y,
+                'photo_width': existing_layout.photo_width,
+                'photo_height': existing_layout.photo_height,
+                'show_photo': existing_layout.show_photo,
+            }
         bg_url  = None
 
         if bg_file:
@@ -73,9 +85,8 @@ def create_layout(request, order_id):
             bg_url = upload_result['secure_url']
         else:
             # Reuse the saved background when no replacement is supplied.
-            existing = IDLayout.objects.filter(order=order, side=side).first()
-            if existing:
-                bg_url = existing.background_image_url
+            if existing_layout:
+                bg_url = existing_layout.background_image_url
 
         if not bg_url:
             return Response({'error': 'background_image is required'}, status=400)
@@ -103,10 +114,21 @@ def create_layout(request, order_id):
 
         layout, _ = IDLayout.objects.update_or_create(order=order, side=side, defaults=defaults)
 
+        refreshing_processed_cards = False
+        if previous_layout:
+            from api.services.id_engine import refresh_processed_layout_outputs
+
+            refresh_processed_layout_outputs(order.id, side, previous_layout)
+            refreshing_processed_cards = True
+            if order.submitted_for_client_at:
+                order.submitted_for_client_at = None
+                order.save(update_fields=['submitted_for_client_at', 'updated_at'])
+
         return Response({
             'message': 'Layout saved successfully.',
             'layout_id': layout.id,
             'background_image_url': layout.background_image_url,
+            'refreshing_processed_cards': refreshing_processed_cards,
         }, status=201)
 
     except Order.DoesNotExist:

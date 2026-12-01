@@ -105,12 +105,51 @@ export async function downloadPrintSheets(orderId: string): Promise<void> {
   } catch (error: any) {
     if (error.response?.data instanceof Blob) {
       const errorText = await error.response.data.text();
+      let errorMessage = errorText || 'Failed to download print sheets.';
       try {
         const errorJson = JSON.parse(errorText);
-        throw new Error(errorJson.error || 'Failed to download print sheets.');
-      } catch (_) {
-        throw new Error(errorText || 'Failed to download print sheets.');
+        errorMessage = errorJson.error || errorMessage;
+      } catch {
+        // Keep the raw response text if the server did not return JSON.
       }
+      throw new Error(errorMessage);
+    }
+    throw error;
+  }
+}
+
+export async function downloadPrintSheetsPdf(orderId: string): Promise<void> {
+  try {
+    const response = await api.get(`orders/${orderId}/print-sheets/pdf-download/`, {
+      responseType: 'blob',
+    });
+
+    const contentDisposition = response.headers['content-disposition'];
+    let fileName = `print_sheets_order_${orderId}.pdf`;
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename="?([^";]+)"?/);
+      if (match?.[1]) fileName = match[1];
+    }
+
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (error: any) {
+    if (error.response?.data instanceof Blob) {
+      const errorText = await error.response.data.text();
+      let errorMessage = errorText || 'Failed to download print-ready PDF.';
+      try {
+        const errorJson = JSON.parse(errorText);
+        errorMessage = errorJson.error || errorMessage;
+      } catch {
+        // Keep the raw response text when it is not a JSON error payload.
+      }
+      throw new Error(errorMessage);
     }
     throw error;
   }

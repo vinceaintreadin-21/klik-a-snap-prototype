@@ -361,6 +361,7 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
         bgFile: data.background_image_url ? null : previous.bgFile,
       }
     })
+    return data as { refreshing_processed_cards?: boolean }
   }
 
   const publish = async (drafts: [LayoutSide, SideState][]) => {
@@ -374,11 +375,13 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
     setLoading(true)
     const published: string[] = []
     const failures: string[] = []
+    let refreshingProcessedCards = false
     try {
       for (const [layoutSide, draft] of configured) {
         const label = layoutSide === 'FRONT' ? 'Front' : 'Back'
         try {
-          await saveSide(layoutSide, draft)
+          const result = await saveSide(layoutSide, draft)
+          refreshingProcessedCards = refreshingProcessedCards || Boolean(result.refreshing_processed_cards)
           published.push(label)
         } catch (error) {
           const message = (error as { response?: { data?: { error?: string } } }).response?.data?.error
@@ -387,6 +390,7 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
       }
       alert([
         published.length && `Published: ${published.join(', ')}.`,
+        refreshingProcessedCards && 'Previously processed ID images are refreshing in the background.',
         failures.length && failures.join('\n'),
       ].filter(Boolean).join('\n'))
     } finally {

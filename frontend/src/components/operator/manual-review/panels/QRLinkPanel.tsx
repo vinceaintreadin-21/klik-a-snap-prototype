@@ -66,10 +66,10 @@ export function QRLinkPanel({ orderId, subject, onResolved, onReject }: QRLinkPa
       <div className="px-5 pt-5 pb-3 border-b border-gray-100">
         <div className="flex items-center gap-2 mb-1">
           <QrCode size={14} className="text-red-500" />
-          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">Subject Search & Link</span>
+          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">No QR Found · Subject Search</span>
         </div>
         <p className="text-[12px] text-gray-400 leading-snug">
-          No QR code detected. Find the correct subject and link this photo to their record.
+          No QR code was detected in this photo. Find the correct subject and link it to their record.
         </p>
       </div>
 

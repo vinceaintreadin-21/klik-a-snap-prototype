@@ -6,14 +6,16 @@ from api.views.order_views import (
     order_controller, start_processing, complete_order, 
     download_qr_codes, get_student_qr, upload_photos, 
     parse_order_file, update_order, check_duplicate_order, 
-    download_id_cards, generate_test_photos, download_print_sheets
+    download_id_cards, generate_test_photos, download_print_sheets, download_print_sheets_pdf,
+    get_manual_review_summary,
 )
 
 from api.views.subject_views import (
     student_detail_controller, search_students, 
     quick_add_student, manual_link_photo, approve_order,
     approve_student, request_revision, reprocess_student,
-    process_linked_photo, reject_subject_photo
+    process_linked_photo, reject_subject_photo, mark_subject_reviewed,
+    send_subject_to_manual_review, submit_order_for_client_approval,
 )
 from api.views.layout_views import create_layout, get_layout, preview_layout
 from api.views.auth_views import register_user, get_user_profile, login_user, logout_user, accept_account_invite, validate_account_invite
@@ -50,6 +52,7 @@ from api.views.coordinator_views import (
 urlpatterns = [
     # Order routes
     path('orders/', order_controller, name='orders-list-create'),
+    path('orders/manual-review-summary/', get_manual_review_summary, name='manual-review-summary'),
     path('orders/parse-file/', parse_order_file, name='parse-order-file'),
     path('orders/check-duplicate/', check_duplicate_order, name='check_duplicate_order'),
     path('orders/<int:order_id>/update/', update_order, name='update-order'),
@@ -111,6 +114,9 @@ urlpatterns = [
     path('orders/<int:order_id>/approve/', approve_order, name='approve-order'),
     path('students/<int:student_id>/approve/', approve_student, name='approve-student'),
     path('students/<int:student_id>/request-revision/', request_revision, name='request-revision'),
+    path('students/<int:student_id>/mark-reviewed/', mark_subject_reviewed, name='mark-subject-reviewed'),
+    path('students/<int:student_id>/send-to-manual-review/', send_subject_to_manual_review, name='send-subject-to-manual-review'),
+    path('orders/<int:order_id>/submit-for-client-approval/', submit_order_for_client_approval, name='submit-for-client-approval'),
 
     #Operator
     path('orders/<int:order_id>/photos/upload/', upload_photos, name='upload-photos'),
@@ -152,6 +158,7 @@ urlpatterns = [
     path('students/<int:student_id>/process-linked/', process_linked_photo, name='process-linked-photo'),
     
     path('orders/<int:order_id>/print-sheets/download/', download_print_sheets, name='download_print_sheets'),
+    path('orders/<int:order_id>/print-sheets/pdf-download/', download_print_sheets_pdf, name='download_print_sheets_pdf'),
 
     path('admin/analytics/pipeline-metrics/', get_pipeline_metrics, name='pipeline-metrics'),
     path("admin/analytics/sla/", get_sla_metrics, name="analytics-sla"),

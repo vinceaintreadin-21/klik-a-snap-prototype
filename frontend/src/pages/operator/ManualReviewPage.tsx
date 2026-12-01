@@ -1,5 +1,4 @@
 import ViewModeToggle, { type ViewMode } from '../../components/shared/ViewModeToggle'
-import OperatorOrderTable from '../../components/operator/OperatorOrderTable'
 import { useOrderSelection } from '../../hooks/useOrderSelection'
 /**
  * ManualReviewPage — operator manual review workspace.
@@ -8,24 +7,24 @@ import { useOrderSelection } from '../../hooks/useOrderSelection'
  */
 
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useOrders } from '../../context/OrderContext'
 import { useStudentsForOrder } from '../../hooks/useUploadPhotos'
 import api from '../../utils/api'
 import {
   ChevronLeft, ChevronRight, Search, ZoomIn, ZoomOut,
   RotateCcw, RotateCw, Maximize2, Check, X, AlertTriangle,
-  RefreshCw, Users, Clock, QrCode, ScanFace, LayoutTemplate,
-  Bug, Upload, ArrowRight, Move, ChevronDown, Info, Loader2,
+  RefreshCw, Users, QrCode, ScanFace,
+  Bug, Upload, Move, Loader2, ArrowRight, ImageOff,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type IssueType = 'no_qr' | 'qr_not_found' | 'no_face' | 'no_layout' | 'error'
+type IssueType = 'no_qr' | 'qr_not_found' | 'no_face' | 'error'
 
 interface ReviewStudent {
   id: number
+  processing_attempt_id?: number
   student_id: string
   full_name: string
   grade_level: string
@@ -33,6 +32,12 @@ interface ReviewStudent {
   fail_reason: string
   original_photo_url?: string | null | undefined
   processed_photo_url?: string | null
+  decoded_qr_data?: string
+  processing_stage?: string
+  processing_time?: string
+  processing_elapsed_ms?: number
+  processing_tries?: number
+  source_photo_corrupt?: boolean
 }
 
 interface CropBox { x: number; y: number; w: number; h: number }
@@ -40,26 +45,16 @@ interface CropBox { x: number; y: number; w: number; h: number }
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const ISSUE_LABELS: Record<IssueType, string> = {
-  no_qr:        'No QR Code',
-  qr_not_found: 'QR Not Found',
-  no_face:      'No Face Detected',
-  no_layout:    'No Layout',
+  no_qr:        'No QR Found',
+  qr_not_found: 'QR Not in List',
+  no_face:      'No Face Found',
   error:        'Processing Error',
-}
-
-const ISSUE_COLORS: Record<IssueType, string> = {
-  no_qr:        'text-red-400 bg-red-900/30 border-red-700/40',
-  qr_not_found: 'text-orange-400 bg-orange-900/30 border-orange-700/40',
-  no_face:      'text-slate-400 bg-slate-800/60 border-slate-600/40',
-  no_layout:    'text-amber-400 bg-amber-900/30 border-amber-700/40',
-  error:        'text-rose-400 bg-rose-900/30 border-rose-700/40',
 }
 
 const ISSUE_STRIP: Record<IssueType, string> = {
   no_qr:        '#ef4444',
   qr_not_found: '#f97316',
   no_face:      '#64748b',
-  no_layout:    '#f59e0b',
   error:        '#f43f5e',
 }
 
@@ -67,7 +62,7 @@ const HUES = [210, 350, 160, 40, 270, 15, 195, 310, 55, 130, 240, 180, 320, 95]
 
 function issueType(s: ReviewStudent): IssueType {
   const r = s.fail_reason as IssueType
-  if (['no_qr', 'qr_not_found', 'no_face', 'no_layout', 'error'].includes(r)) return r
+  if (['no_qr', 'qr_not_found', 'no_face', 'error'].includes(r)) return r
   return 'error'
 }
 
@@ -185,40 +180,54 @@ function PhotoViewer({
   cropEnabled,
   crop,
   onCropChange,
+  onPhotoUnavailable,
 }: {
   student: ReviewStudent
   hue: number
   cropEnabled?: boolean
   crop?: CropBox
   onCropChange?: (c: CropBox) => void
+  onPhotoUnavailable?: () => void
 }) {
   const [zoom, setZoom] = useState(1)
   const [rotation, setRotation] = useState(0)
+  const [imageLoadFailed, setImageLoadFailed] = useState(false)
   const issue = issueType(student)
+  const fileName = student.original_photo_url?.split('/').pop()?.split('?')[0] || student.student_id || `Photo ${student.id}`
 
   const reset = () => { setZoom(1); setRotation(0) }
 
   return (
-    <div className="flex-1 bg-[#0f1117] flex flex-col overflow-hidden">
-      <div className="flex-1 flex items-center justify-center relative select-none p-6">
+    <div className="flex-1 min-w-0 bg-[#f7f4ff] flex flex-col overflow-hidden">
+      <div className="flex-1 flex items-center justify-center relative select-none p-4 sm:p-6">
         {/* Issue badge */}
         <div className={cn(
-          'absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold z-10',
-          ISSUE_COLORS[issue],
+          'absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[9px] font-semibold z-10',
+          issue === 'qr_not_found' ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : issue === 'no_face' ? 'border-pink-200 bg-pink-50 text-pink-700'
+              : 'border-red-200 bg-red-50 text-red-700',
         )}>
           <AlertTriangle size={11} />
           {ISSUE_LABELS[issue]}
         </div>
 
         {/* Photo / placeholder */}
-        <div className="relative overflow-hidden rounded-sm shadow-2xl" style={{ width: 224, height: 288 }}>
-          {student.original_photo_url ? (
+        <div className="relative overflow-hidden rounded-lg border border-purple-100 bg-white shadow-lg" style={{ width: 224, height: 288, maxWidth: '70vw', maxHeight: '55vh' }}>
+          {student.original_photo_url && !student.source_photo_corrupt && !imageLoadFailed ? (
             <img
               src={student.original_photo_url}
               alt={student.full_name}
               className="w-full h-full object-cover transition-transform duration-150"
               style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
+              onError={() => { setImageLoadFailed(true); onPhotoUnavailable?.() }}
             />
+          ) : issue === 'error' ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-red-200 bg-white px-4 text-center">
+              <div className="grid h-9 w-9 place-items-center rounded-full bg-red-50 text-red-500"><ImageOff size={17} /></div>
+              <p className="text-[10px] font-bold text-slate-800">Can’t show this photo</p>
+              <p className="text-[8px] leading-snug text-slate-500">{fileName} couldn’t be read. It may be damaged or only partially uploaded.</p>
+              <p className="text-[7px] text-slate-400">{fileName}</p>
+            </div>
           ) : (
             <div
               className="w-full h-full relative transition-transform duration-150"
@@ -233,8 +242,8 @@ function PhotoViewer({
                 <circle cx="20" cy="13" r="10" />
                 <ellipse cx="20" cy="44" rx="16" ry="14" />
               </svg>
-              <div className="absolute top-2 left-2 bg-black/40 text-white/60 text-[9px] font-mono px-1.5 py-0.5 rounded">
-                {student.student_id}
+              <div className="absolute top-2 left-2 bg-black/40 text-white/80 text-[8px] font-mono px-1.5 py-0.5 rounded">
+                {fileName}
               </div>
             </div>
           )}
@@ -264,7 +273,7 @@ function PhotoViewer({
       </div>
 
       {/* Toolbar */}
-      <div className="flex items-center justify-center gap-2 py-3 border-t border-white/5">
+      <div className="flex items-center justify-center gap-1.5 py-2 border-t border-purple-100 bg-white">
         {[
           { Icon: ZoomIn,    title: 'Zoom in',       action: () => setZoom(z => Math.min(3, z + 0.25)) },
           { Icon: ZoomOut,   title: 'Zoom out',      action: () => setZoom(z => Math.max(0.5, z - 0.25)) },
@@ -273,7 +282,7 @@ function PhotoViewer({
           { Icon: Maximize2, title: 'Fit to screen', action: reset },
         ].map(({ Icon, title, action }) => (
           <button key={title} title={title} onClick={action}
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-white/8 hover:bg-white/15 text-white/50 hover:text-white/90 transition-all">
+            className="w-8 h-8 flex items-center justify-center rounded-lg border border-purple-100 bg-white text-slate-500 hover:bg-purple-50 hover:text-purple-700 transition-all">
             <Icon size={14} />
           </button>
         ))}
@@ -309,7 +318,7 @@ function QRLinkPanel({
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    api.get(`/orders/${orderId}/students/`).then(r => setAllStudents(r.data)).catch(() => {})
+    api.get(`/orders/${orderId}/students/`).then(r => setAllStudents(r.data.filter((subject: any) => subject.id > 0))).catch(() => {})
   }, [orderId])
 
   const results = useMemo(() => {
@@ -330,6 +339,9 @@ function QRLinkPanel({
     try {
       const formData = new FormData()
       formData.append('student_id', String(selectedId))
+      if (student.processing_attempt_id) {
+        formData.append('processing_attempt_id', String(student.processing_attempt_id))
+      }
       if (photo) {
         formData.append('photo', photo)
       } else if (student.original_photo_url) {
@@ -432,11 +444,11 @@ function QRLinkPanel({
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
           Confirm Link & Requeue
         </button>
-        <button onClick={onReject}
+        {!student.processing_attempt_id && <button onClick={onReject}
           className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50 transition-all">
           <X size={13} />
           Reject Photo
-        </button>
+        </button>}
       </div>
     </div>
   )
@@ -462,7 +474,7 @@ function QRConflictPanel({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    api.get(`/orders/${orderId}/students/`).then(r => setAllStudents(r.data)).catch(() => {})
+    api.get(`/orders/${orderId}/students/`).then(r => setAllStudents(r.data.filter((subject: any) => subject.id > 0))).catch(() => {})
   }, [orderId])
 
   const pending = useMemo(() => {
@@ -483,7 +495,9 @@ function QRConflictPanel({
     try {
       const formData = new FormData()
       formData.append('student_id', String(selectedId))
-      if (student.original_photo_url) {
+      if (student.processing_attempt_id) {
+        formData.append('processing_attempt_id', String(student.processing_attempt_id))
+      } else if (student.original_photo_url) {
         const blob = await fetch(student.original_photo_url).then(r => r.blob())
         formData.append('photo', blob, `${student.student_id}.jpg`)
       }
@@ -505,10 +519,10 @@ function QRConflictPanel({
       <div className="px-5 pt-5 pb-3 border-b border-gray-100">
         <div className="flex items-center gap-2 mb-1">
           <QrCode size={14} className="text-orange-500" />
-          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">QR Conflict Resolver</span>
+          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">QR Not in List</span>
         </div>
         <p className="text-[12px] text-gray-400 leading-snug">
-          QR was decoded but matched no student in this order.
+          A QR code was detected, but it does not match a subject in this order.
         </p>
       </div>
 
@@ -516,12 +530,12 @@ function QRConflictPanel({
       <div className="mx-5 mt-4 p-3 bg-orange-50 border border-orange-100 rounded-xl">
         <div className="flex items-center gap-1.5 mb-1">
           <QrCode size={11} className="text-orange-400" />
-          <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest">Decoded QR Value</span>
+          <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest">QR Status</span>
         </div>
         <code className="text-sm font-mono font-bold text-orange-900 break-all">
-          {student.fail_reason === 'qr_not_found' ? 'QR data not in order' : student.student_id}
+          {student.decoded_qr_data || 'QR detected, but not in this order'}
         </code>
-        <p className="text-[11px] text-orange-500 mt-1">No student record matches this code.</p>
+        <p className="text-[11px] text-orange-500 mt-1">Assign this photo to the correct subject record.</p>
       </div>
 
       <div className="px-5 py-4 flex-1 flex flex-col gap-2 overflow-hidden">
@@ -570,11 +584,11 @@ function QRConflictPanel({
           {loading ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={15} />}
           Resolve & Reprocess
         </button>
-        <button onClick={onReject}
+        {!student.processing_attempt_id && <button onClick={onReject}
           className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50 transition-all">
           <X size={13} />
           Reject Photo
-        </button>
+        </button>}
       </div>
     </div>
   )
@@ -586,17 +600,20 @@ function CropPanel({
   orderId,
   student,
   crop,
+  onCropChange,
   onResolved,
   onReject,
 }: {
   orderId: number
   student: ReviewStudent
   crop: CropBox
+  onCropChange: (crop: CropBox) => void
   onResolved: () => void
   onReject: () => void
 }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [adjustCrop, setAdjustCrop] = useState(true)
 
   const handleApply = async () => {
     if (!student.original_photo_url) {
@@ -606,6 +623,11 @@ function CropPanel({
     setLoading(true)
     setError(null)
     try {
+      if (!adjustCrop) {
+        await api.post(`/students/${student.id}/reprocess/`)
+        onResolved()
+        return
+      }
       // We need the actual pixel dimensions to convert % → px
       const img = new Image()
       img.src = student.original_photo_url
@@ -647,88 +669,42 @@ function CropPanel({
         </p>
       </div>
 
-      <div className="px-5 py-5 flex-1 flex flex-col gap-4">
-        <div className="space-y-3">
-          {[
-            { step: '1', text: 'Use the toolbar to rotate or zoom if needed' },
-            { step: '2', text: 'Drag the crop box corners to frame the face' },
-            { step: '3', text: 'Ensure the face is centered and fully visible' },
-          ].map(({ step, text }) => (
-            <div key={step} className="flex items-start gap-3">
-              <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                {step}
-              </span>
-              <span className="text-[12px] text-gray-600 leading-snug">{text}</span>
-            </div>
+      <div className="px-4 py-3 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-2 text-[9px] text-emerald-800">Face not detected. Choose a crop or use the automatic crop.</div>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2 text-[9px]">
+          <input type="radio" checked={!adjustCrop} onChange={() => setAdjustCrop(false)} className="mt-0.5 accent-purple-600" />
+          <span><strong className="block text-slate-800">Keep automatic crop</strong><span className="text-slate-500">Use the crop already selected by the system.</span></span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-purple-200 bg-purple-50 p-2 text-[9px]">
+          <input type="radio" checked={adjustCrop} onChange={() => setAdjustCrop(true)} className="mt-0.5 accent-purple-600" />
+          <span><strong className="block text-slate-800">Adjust crop</strong><span className="text-slate-500">Drag the box on the photo to frame the face.</span></span>
+        </label>
+        {adjustCrop && <div className="grid grid-cols-2 gap-2">
+          {([
+            ['X', 'x'], ['Y', 'y'], ['Width', 'w'], ['Height', 'h'],
+          ] as const).map(([label, key]) => (
+            <label key={key} className="text-[8px] font-medium text-slate-500">{label}
+              <input type="number" min={0} max={100} value={Math.round(crop[key])}
+                onChange={e => onCropChange({ ...crop, [key]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                className="mt-1 w-full rounded-md border border-purple-100 px-2 py-1.5 text-[9px] text-slate-800 outline-none focus:border-purple-400" />
+            </label>
           ))}
-        </div>
-        <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-start gap-2">
-          <Info size={12} className="text-blue-400 mt-0.5 shrink-0" />
-          <p className="text-[11px] text-blue-600 leading-snug">
-            The crop coordinates are sent to the backend which re-renders the ID card using the selected region.
-          </p>
-        </div>
+        </div>}
+        <p className="text-[8px] text-slate-400">Crop values are percentages of the original photo.</p>
         {error && <p className="text-[11px] text-red-500">{error}</p>}
       </div>
 
       <div className="px-5 py-4 border-t border-gray-100 space-y-2">
         <button onClick={handleApply} disabled={loading}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-200 transition-all disabled:opacity-60">
+          className="w-full flex items-center justify-center gap-2 py-2 rounded-md text-[9px] font-semibold bg-purple-600 hover:bg-purple-700 text-white transition-all disabled:opacity-60">
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
-          Apply Crop & Process
+          {adjustCrop ? 'Save Crop and Continue' : 'Use Automatic Crop'}
         </button>
+        <button onClick={() => onCropChange({ x: 20, y: 8, w: 60, h: 72 })} className="w-full rounded-md border border-purple-200 py-1.5 text-[9px] font-semibold text-purple-700 hover:bg-purple-50">Reset Crop</button>
         <button onClick={onReject}
           className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50 transition-all">
           <X size={13} />
           Reject Photo
-        </button>
-      </div>
-    </div>
-  )
-}
-
-// ─── Right panel: No Layout ───────────────────────────────────────────────────
-
-function NoLayoutPanel({ onReject }: { orderId: number; onReject: () => void }) {
-  const navigate = useNavigate()
-  return (
-    <div className="w-[300px] bg-white border-l border-gray-100 flex flex-col overflow-hidden shrink-0">
-      <div className="px-5 pt-5 pb-3 border-b border-gray-100">
-        <div className="flex items-center gap-2 mb-1">
-          <LayoutTemplate size={14} className="text-amber-500" />
-          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">No Layout Configured</span>
-        </div>
-        <p className="text-[12px] text-gray-400 leading-snug">
-          This is an order-level issue, not specific to this photo. Fix the layout to unblock all affected students.
-        </p>
-      </div>
-      <div className="px-5 py-5 flex-1 flex flex-col gap-4">
-        <div className="space-y-3">
-          {[
-            { step: '1', text: 'Go to Layout Builder and open this order' },
-            { step: '2', text: 'Design and save the front and back ID card layout' },
-            { step: '3', text: 'Return here and re-trigger processing for this batch' },
-          ].map(({ step, text }) => (
-            <div key={step} className="flex items-start gap-3">
-              <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                {step}
-              </span>
-              <span className="text-[12px] text-gray-600 leading-snug">{text}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="px-5 py-4 border-t border-gray-100 space-y-2">
-        <button
-          onClick={() => navigate('/operator/layout-builder')}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white transition-all">
-          <LayoutTemplate size={15} />
-          Go to Layout Builder
-          <ArrowRight size={12} />
-        </button>
-        <button onClick={onReject}
-          className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 transition-all">
-          Skip for Now
         </button>
       </div>
     </div>
@@ -740,24 +716,60 @@ function NoLayoutPanel({ onReject }: { orderId: number; onReject: () => void }) 
 function ErrorRetryPanel({
   orderId,
   student,
+  photoUnavailable,
   onResolved,
   onReject,
 }: {
   orderId: number
   student: ReviewStudent
+  photoUnavailable: boolean
   onResolved: () => void
   onReject: () => void
 }) {
-  const [showDetail, setShowDetail] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [availableSubjects, setAvailableSubjects] = useState<Array<{ id: number; full_name: string; student_id: string }>>([])
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!student.processing_attempt_id) return
+    api.get(`/orders/${orderId}/students/`).then(response => setAvailableSubjects(response.data.filter((subject: { id: number }) => subject.id > 0))).catch(() => {})
+  }, [orderId, student.processing_attempt_id])
+  const stageLabels: Record<string, string> = {
+    reading_photo: 'Reading the photo',
+    reading_qr: 'Reading the QR code',
+    matching_subject: 'Matching the subject',
+    detecting_face: 'Detecting the face',
+    checking_layout: 'Checking the ID layout',
+    rendering_id: 'Rendering the ID card',
+  }
+  const fileName = student.original_photo_url?.split('/').pop()?.split('?')[0] || student.student_id || `Photo ${student.id}`
+  const happened = student.source_photo_corrupt
+    ? 'File could not be opened'
+    : photoUnavailable
+      ? 'Photo preview could not be loaded'
+      : student.fail_reason === 'error'
+        ? 'Processing failed'
+        : student.fail_reason.replaceAll('_', ' ') || 'Processing failed'
+  const time = student.processing_time ? new Date(student.processing_time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Time unavailable'
 
   const handleRetry = async () => {
+    if (student.processing_attempt_id && !selectedSubjectId) {
+      setError('Choose an existing subject before retrying this unassigned photo.')
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      await api.post(`/students/${student.id}/reprocess/`)
+      if (student.processing_attempt_id && selectedSubjectId) {
+        const formData = new FormData()
+        formData.append('student_id', String(selectedSubjectId))
+        formData.append('processing_attempt_id', String(student.processing_attempt_id))
+        await api.post(`/orders/${orderId}/students/manual-link/`, formData)
+        await api.post(`/students/${selectedSubjectId}/process-linked/`)
+      } else {
+        await api.post(`/students/${student.id}/reprocess/`)
+      }
       onResolved()
     } catch (err: any) {
       setError(err.response?.data?.error || 'Retry failed')
@@ -769,15 +781,22 @@ function ErrorRetryPanel({
   const handleReplace = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    if (student.processing_attempt_id && !selectedSubjectId) {
+      setError('Choose an existing subject before replacing this unassigned photo.')
+      e.target.value = ''
+      return
+    }
     setLoading(true)
     setError(null)
     try {
       const formData = new FormData()
-      formData.append('student_id', String(student.id))
+      formData.append('student_id', String(selectedSubjectId ?? student.id))
       formData.append('photo', file)
+      if (student.processing_attempt_id) formData.append('processing_attempt_id', String(student.processing_attempt_id))
       await api.post(`/orders/${orderId}/students/manual-link/`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
+      await api.post(`/students/${selectedSubjectId ?? student.id}/process-linked/`)
       onResolved()
     } catch (err: any) {
       setError(err.response?.data?.error || 'Replace failed')
@@ -787,77 +806,32 @@ function ErrorRetryPanel({
   }
 
   return (
-    <div className="w-[300px] bg-white border-l border-gray-100 flex flex-col overflow-hidden shrink-0">
-      <div className="px-5 pt-5 pb-3 border-b border-gray-100">
-        <div className="flex items-center gap-2 mb-1">
-          <Bug size={14} className="text-rose-500" />
-          <span className="text-[11px] font-bold text-gray-900 uppercase tracking-widest">Processing Error</span>
-        </div>
-        <p className="text-[12px] text-gray-400 leading-snug">
-          An unexpected error occurred during pipeline processing.
-        </p>
+    <div className="flex w-[300px] shrink-0 flex-col overflow-hidden border-l border-purple-100 bg-white">
+      <div className="border-b border-purple-100 px-3 py-3">
+        <div className="mb-1 flex items-center gap-2"><Bug size={13} className="text-rose-500" /><span className="text-[10px] font-bold text-slate-900">Processing error</span></div>
+        <p className="text-[8px] text-slate-500">{student.source_photo_corrupt ? `${fileName} could not be opened.` : 'Something went wrong while processing this photo.'}</p>
       </div>
 
-      <div className="px-5 py-4 flex-1 flex flex-col gap-3">
-        <div className="p-3 bg-rose-50 border border-rose-100 rounded-xl">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-bold text-rose-600 uppercase tracking-widest">Error Context</span>
-            <button onClick={() => setShowDetail(v => !v)}
-              className="text-[10px] text-rose-400 hover:text-rose-600 flex items-center gap-1">
-              {showDetail ? 'Hide' : 'Show'} detail
-              <ChevronDown size={10} className={cn('transition-transform', showDetail && 'rotate-180')} />
-            </button>
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex justify-between gap-2">
-              <span className="text-[11px] text-rose-500 shrink-0">File</span>
-              <span className="text-[11px] font-mono text-rose-900 text-right">{student.student_id}</span>
-            </div>
-            {showDetail && (
-              <div className="pt-2 border-t border-rose-100">
-                <div className="text-[10px] text-rose-500 mb-1">Fail reason</div>
-                <div className="text-[11px] font-mono text-rose-800 break-all">{student.fail_reason}</div>
-              </div>
-            )}
-          </div>
+      <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
+        {student.processing_attempt_id && <label className="block text-[8px] font-semibold text-slate-600">Assign to existing subject
+          <select value={selectedSubjectId ?? ''} onChange={event => setSelectedSubjectId(event.target.value ? Number(event.target.value) : null)} className="mt-1 w-full rounded-md border border-purple-100 bg-white px-2 py-2 text-[9px] font-normal outline-none focus:border-purple-400">
+            <option value="">Choose a subject</option>
+            {availableSubjects.map(subject => <option key={subject.id} value={subject.id}>{subject.full_name} · {subject.student_id}</option>)}
+          </select>
+        </label>}
+        <div className="rounded-lg border border-slate-200 bg-white p-2.5 text-[8px]">
+          <div className="mb-2 font-bold text-slate-700">Error details</div>
+          <div className="grid grid-cols-[70px_1fr] gap-y-1.5"><span className="text-slate-400">Stage</span><span className="font-semibold text-slate-700">{stageLabels[student.processing_stage ?? ''] ?? 'Processing photo'}</span><span className="text-slate-400">What happened</span><span className="font-semibold text-slate-700">{happened}</span><span className="text-slate-400">Tries</span><span className="font-semibold text-slate-700">{student.processing_tries ?? 1} of 3</span><span className="text-slate-400">Time</span><span className="font-semibold text-slate-700">{time}</span></div>
         </div>
-
-        <div className="space-y-2">
-          <div className="flex items-start gap-2 p-2.5 bg-blue-50 rounded-lg border border-blue-100">
-            <RefreshCw size={12} className="text-blue-400 mt-0.5 shrink-0" />
-            <div>
-              <div className="text-[11px] font-semibold text-blue-800">Retry</div>
-              <div className="text-[10px] text-blue-500 leading-snug">Re-runs the pipeline on the existing photo.</div>
-            </div>
-          </div>
-          <div className="flex items-start gap-2 p-2.5 bg-gray-50 rounded-lg border border-gray-100">
-            <Upload size={12} className="text-gray-400 mt-0.5 shrink-0" />
-            <div>
-              <div className="text-[11px] font-semibold text-gray-700">Replace Photo</div>
-              <div className="text-[10px] text-gray-400 leading-snug">Upload a new photo to replace the corrupt original.</div>
-            </div>
-          </div>
-        </div>
-        {error && <p className="text-[11px] text-red-500">{error}</p>}
+        <div className="rounded-lg border border-purple-100 bg-purple-50 p-2.5 text-[8px] text-purple-800"><span className="font-bold">Recommended:</span> {photoUnavailable ? 'The photo could not be displayed. Replace it if it is damaged; retry if this may be a temporary network issue.' : 'Retry processing. Replace the photo if the same error happens again.'}</div>
+        {error && <p className="text-[9px] text-red-600">{error}</p>}
       </div>
 
-      <div className="px-5 py-4 border-t border-gray-100 space-y-2">
+      <div className="space-y-1.5 border-t border-purple-100 px-3 py-3">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleReplace} />
-        <button onClick={handleRetry} disabled={loading}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-200 transition-all disabled:opacity-60">
-          {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-          Retry Processing
-        </button>
-        <button onClick={() => fileRef.current?.click()} disabled={loading}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold border border-gray-200 text-gray-700 hover:bg-gray-50 transition-all">
-          <Upload size={14} />
-          Replace Photo
-        </button>
-        <button onClick={onReject}
-          className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50 transition-all">
-          <X size={13} />
-          Reject & Remove
-        </button>
+        <button onClick={() => fileRef.current?.click()} disabled={loading || (!!student.processing_attempt_id && !selectedSubjectId)} className="flex w-full items-center justify-center gap-1.5 rounded-md bg-purple-600 py-2 text-[9px] font-semibold text-white hover:bg-purple-700 disabled:opacity-50"><Upload size={11} />Replace Photo</button>
+        <button onClick={handleRetry} disabled={loading || (!!student.processing_attempt_id && !selectedSubjectId)} className="flex w-full items-center justify-center gap-1.5 rounded-md border border-purple-200 py-2 text-[9px] font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-50">{loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}Retry Processing</button>
+        {!student.processing_attempt_id && <div className="pt-1"><p className="mb-1 text-[7px] font-bold uppercase tracking-wide text-red-500">Can’t be fixed?</p><button onClick={onReject} className="flex w-full items-center justify-center gap-1.5 rounded-md border border-red-200 py-1.5 text-[8px] font-semibold text-red-600 hover:bg-red-50"><X size={10} />Reject and Remove</button></div>}
       </div>
     </div>
   )
@@ -879,7 +853,7 @@ function Filmstrip({
   onSelect: (i: number) => void
 }) {
   return (
-    <div className="h-[72px] bg-[#0a0c10] border-t border-white/8 flex items-center gap-1.5 px-4 overflow-x-auto shrink-0">
+    <div className="flex h-[64px] shrink-0 items-center gap-1.5 overflow-x-auto border-t border-purple-100 bg-white px-3">
       {students.map((s, i) => {
         const issue = issueType(s)
         const done = resolvedIds.has(s.id)
@@ -892,8 +866,8 @@ function Filmstrip({
             className={cn(
               'relative w-11 h-[52px] rounded overflow-hidden shrink-0 border-2 transition-all duration-150',
               i === currentIdx
-                ? 'border-blue-400 scale-110 shadow-lg shadow-blue-900/40'
-                : 'border-transparent opacity-50 hover:opacity-80',
+                ? 'border-purple-500 shadow-md shadow-purple-100'
+                : 'border-transparent opacity-70 hover:opacity-100',
             )}
           >
             {s.original_photo_url ? (
@@ -907,7 +881,7 @@ function Filmstrip({
             {/* Status dot */}
             <div className={cn(
               'absolute top-1 right-1 w-2 h-2 rounded-full border border-black/30',
-              done ? 'bg-emerald-400' : rejected ? 'bg-red-400' : 'bg-gray-500',
+              done ? 'bg-emerald-400' : rejected ? 'bg-red-400' : 'bg-gray-300',
             )} />
             <div className="absolute top-0.5 left-1 text-[7px] text-white/50 font-mono">{i + 1}</div>
           </button>
@@ -924,9 +898,8 @@ type FilterKey = 'all' | IssueType
 const FILTER_TABS: { key: FilterKey; label: string }[] = [
   { key: 'all',          label: 'All'         },
   { key: 'no_qr',        label: 'No QR'       },
-  { key: 'qr_not_found', label: 'QR Not Found'},
+  { key: 'qr_not_found', label: 'QR Not in List'},
   { key: 'no_face',      label: 'No Face'     },
-  { key: 'no_layout',    label: 'No Layout'   },
   { key: 'error',        label: 'Error'       },
 ]
 
@@ -938,7 +911,6 @@ function ReviewInterface({
   onBack: () => void
 }) {
   const { students, loading } = useStudentsForOrder(order.id)
-  const navigate = useNavigate()
 
   const [filter, setFilter]       = useState<FilterKey>('all')
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -947,10 +919,11 @@ function ReviewInterface({
   const rejectInFlight = useRef(false)
   const [rejectError, setRejectError] = useState<string | null>(null)
   const [crop, setCrop] = useState<CropBox>({ x: 20, y: 8, w: 60, h: 72 })
+  const [photoUnavailable, setPhotoUnavailable] = useState(false)
 
   const reviewStudents = useMemo(
     () => students.filter(s =>
-      s.photo_status === 'MANUAL_REVIEW'
+      s.photo_status === 'MANUAL_REVIEW' && s.fail_reason !== 'no_layout'
     ),
     [students],
   )
@@ -971,6 +944,8 @@ function ReviewInterface({
 
   const unresolved = filtered.filter(s => !resolvedIds.has(s.id) && !rejectedIds.has(s.id))
   const current = unresolved[0] ?? filtered[currentIdx]
+
+  useEffect(() => { setPhotoUnavailable(false) }, [current?.id])
 
   const handleResolved = () => {
     if (!current) return
@@ -1037,92 +1012,54 @@ function ReviewInterface({
 
   const hue = HUES[currentIdx % HUES.length]
   const issue = issueType(current)
+  const fileName = current.original_photo_url?.split('/').pop()?.split('?')[0] || current.student_id || `Photo ${current.id}`
+  const issueInstruction = issue === 'no_qr'
+    ? 'Find the subject in the photo and link it. Crop and ID are made right after.'
+    : issue === 'qr_not_found'
+      ? 'The QR was read, but the card is not in this order. Assign the photo to an existing subject.'
+      : issue === 'no_face'
+        ? 'The subject is in the image. Check the crop, then save.'
+        : photoUnavailable || !current.original_photo_url
+          ? 'Upload a replacement photo, or retry only for network or timeout errors.'
+          : 'The photo loaded. Review the processing details, then retry if the issue was temporary.'
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      {/* Header */}
-      <header className="flex items-center gap-3 px-5 py-3 bg-[#16181f] border-b border-white/8 shrink-0 flex-wrap gap-y-2">
-        <button onClick={onBack}
-          className="w-8 h-8 flex items-center justify-center rounded-lg text-white/50 hover:text-white/90 hover:bg-white/10 transition-colors shrink-0">
-          <ChevronLeft size={18} />
-        </button>
-        <div className="shrink-0">
-          <h1 className="text-sm font-semibold text-white leading-none">Manual Review</h1>
+    <div className="flex h-full flex-col overflow-hidden bg-[#f7f4ff]">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-purple-100 bg-white px-3 py-2 sm:px-4">
+        <button onClick={onBack} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-purple-100 px-2 text-[9px] font-semibold text-slate-600 hover:bg-purple-50"><ChevronLeft size={12} />Orders</button>
+        <div className="min-w-32">
+          <h1 className="text-[10px] font-bold text-purple-800">#{order.id} · {order.institution__name ?? order.school_name}</h1>
+          <p className="text-[8px] text-slate-500">{resolvedCount} of {reviewStudents.length} resolved</p>
         </div>
 
-        {/* Filter tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto ml-4">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
           {FILTER_TABS.map(tab => {
             const count = tab.key === 'all' ? reviewStudents.length : tabCounts[tab.key as IssueType] ?? 0
-            if (tab.key !== 'all' && count === 0) return null
-            return (
-              <button key={tab.key}
-                onClick={() => { setFilter(tab.key); setCurrentIdx(0) }}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap',
-                  filter === tab.key ? 'bg-blue-600 text-white' : 'text-white/50 hover:text-white hover:bg-white/10',
-                )}>
-                {tab.label}
-                <span className={cn(
-                  'text-[10px] rounded-full px-1.5 py-0.5 font-bold',
-                  filter === tab.key ? 'bg-white/20 text-white' : 'bg-white/10 text-white/40',
-                )}>
-                  {count}
-                </span>
-              </button>
-            )
+            const selected = filter === tab.key
+            const pillStyle = tab.key === 'no_qr' ? 'border-purple-200 bg-purple-50 text-purple-800'
+              : tab.key === 'qr_not_found' ? 'border-violet-200 bg-violet-50 text-violet-800'
+                : tab.key === 'no_face' ? 'border-blue-200 bg-blue-50 text-blue-800'
+                  : tab.key === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-700'
+            return <button key={tab.key} onClick={() => { setFilter(tab.key); setCurrentIdx(0) }} className={cn('shrink-0 rounded-full border px-2 py-1 text-[8px] font-semibold', pillStyle, selected && 'ring-2 ring-purple-300')}>{tab.label} <span className="ml-0.5 opacity-70">{count}</span></button>
           })}
         </div>
 
-        {/* Navigation + progress */}
-        <div className="ml-auto flex items-center gap-2 shrink-0">
-          <div className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-[11px] text-white/60">
-            <span className="font-bold text-white">{resolvedCount}</span>/{reviewStudents.length} resolved
-          </div>
-          <button onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0}
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-white/50 hover:text-white disabled:opacity-25 hover:bg-white/10 transition-colors">
-            <ChevronLeft size={16} />
-          </button>
-          <span className="text-[11px] text-white/50 min-w-[72px] text-center tabular-nums">
-            {currentIdx + 1} / {filtered.length}
-          </span>
-          <button onClick={() => setCurrentIdx(i => Math.min(filtered.length - 1, i + 1))} disabled={currentIdx === filtered.length - 1}
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-white/50 hover:text-white disabled:opacity-25 hover:bg-white/10 transition-colors">
-            <ChevronRight size={16} />
-          </button>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <button onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0} aria-label="Previous photo" className="grid h-7 w-7 place-items-center rounded-md border border-purple-100 text-purple-700 disabled:opacity-30"><ChevronLeft size={13} /></button>
+          <span className="min-w-8 text-center text-[9px] font-semibold text-slate-600">{currentIdx + 1}/{filtered.length}</span>
+          <button onClick={() => setCurrentIdx(i => Math.min(filtered.length - 1, i + 1))} disabled={currentIdx === filtered.length - 1} aria-label="Next photo" className="grid h-7 w-7 place-items-center rounded-md border border-purple-100 text-purple-700 disabled:opacity-30"><ChevronRight size={13} /></button>
         </div>
       </header>
 
-      {/* No-layout banner */}
-      {issue === 'no_layout' && (
-        <div className="mx-6 mt-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-4 shrink-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-            <LayoutTemplate size={18} className="text-amber-600" />
-          </div>
-          <div className="flex-1">
-            <div className="text-[13px] font-semibold text-amber-900 mb-0.5">No layout configured for this order</div>
-            <p className="text-[12px] text-amber-700 leading-snug">
-              ID cards cannot be generated until a layout is saved. Go to Layout Builder, save the layout, then re-trigger processing.
-            </p>
-          </div>
-          <button
-            onClick={() => navigate('/operator/layout-builder')}
-            className="shrink-0 flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[12px] font-semibold px-3 py-2 rounded-xl transition-all whitespace-nowrap">
-            <LayoutTemplate size={12} />
-            Layout Builder
-            <ArrowRight size={12} />
-          </button>
-        </div>
-      )}
+      <div className="mx-3 mt-2 flex shrink-0 items-start gap-2 rounded-lg border bg-white px-2.5 py-2 sm:mx-4" style={{ borderColor: issue === 'qr_not_found' ? '#f4c451' : issue === 'no_face' ? '#f0b4d5' : '#eadbff' }}>
+        <span className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded', issue === 'qr_not_found' ? 'bg-amber-50 text-amber-600' : issue === 'no_face' ? 'bg-pink-50 text-pink-600' : issue === 'error' ? 'bg-rose-50 text-rose-600' : 'bg-purple-50 text-purple-600')}><AlertTriangle size={11} /></span>
+        <div className="min-w-0"><p className="truncate text-[8px] font-bold text-slate-800">{issue === 'no_qr' ? `No QR code found in ${fileName}` : issue === 'qr_not_found' ? `QR read, but not in this order · ${fileName}` : issue === 'no_face' ? `No face found in ${fileName}` : `Processing error on ${fileName}`}</p><p className="text-[8px] text-slate-500">Next step: {issueInstruction}</p></div>
+      </div>
 
-      {rejectError && (
-        <p role="alert" className="mx-5 my-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {rejectError}
-        </p>
-      )}
+      {rejectError && <p role="alert" className="mx-3 mt-2 rounded-md border border-red-200 bg-white px-3 py-2 text-[10px] text-red-700 sm:mx-4">{rejectError}</p>}
 
-      {/* Main area */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <PhotoViewer
           key={`photo-${current.id}`}
           student={current}
@@ -1130,169 +1067,161 @@ function ReviewInterface({
           cropEnabled={issue === 'no_face'}
           crop={crop}
           onCropChange={setCrop}
+          onPhotoUnavailable={() => setPhotoUnavailable(true)}
         />
 
-        {issue === 'no_qr' && (
-          <QRLinkPanel key={`panel-${current.id}`} orderId={order.id} student={current} onResolved={handleResolved} onReject={handleReject} />
-        )}
-        {issue === 'qr_not_found' && (
-          <QRConflictPanel key={`panel-${current.id}`} orderId={order.id} student={current} onResolved={handleResolved} onReject={handleReject} />
-        )}
-        {issue === 'no_face' && (
-          <CropPanel key={`panel-${current.id}`} orderId={order.id} student={current} crop={crop} onResolved={handleResolved} onReject={handleReject} />
-        )}
-        {issue === 'no_layout' && (
-          <NoLayoutPanel key={`panel-${current.id}`} orderId={order.id} onReject={handleReject} />
-        )}
-        {issue === 'error' && (
-          <ErrorRetryPanel key={`panel-${current.id}`} orderId={order.id} student={current} onResolved={handleResolved} onReject={handleReject} />
-        )}
+        {issue === 'no_qr' && <QRLinkPanel key={`panel-${current.id}`} orderId={order.id} student={current} onResolved={handleResolved} onReject={handleReject} />}
+        {issue === 'qr_not_found' && <QRConflictPanel key={`panel-${current.id}`} orderId={order.id} student={current} onResolved={handleResolved} onReject={handleReject} />}
+        {issue === 'no_face' && <CropPanel key={`panel-${current.id}`} orderId={order.id} student={current} crop={crop} onCropChange={setCrop} onResolved={handleResolved} onReject={handleReject} />}
+        {issue === 'error' && <ErrorRetryPanel key={`panel-${current.id}`} orderId={order.id} student={current} photoUnavailable={current.source_photo_corrupt || photoUnavailable || !current.original_photo_url} onResolved={handleResolved} onReject={handleReject} />}
       </div>
 
-      {/* Filmstrip */}
-      <Filmstrip
-        students={filtered}
-        resolvedIds={resolvedIds}
-        rejectedIds={rejectedIds}
-        currentIdx={currentIdx}
-        onSelect={setCurrentIdx}
-      />
+      <Filmstrip students={filtered} resolvedIds={resolvedIds} rejectedIds={rejectedIds} currentIdx={currentIdx} onSelect={setCurrentIdx} />
     </div>
   )
 }
 
 // ─── View 1 — Order Queue ─────────────────────────────────────────────────────
 
+type ReviewOrderCounts = { order_id: number; total: number; by_reason: Record<IssueType, number> }
+type ManualReviewSummary = {
+  total: number
+  by_reason: Record<IssueType, number>
+  orders: ReviewOrderCounts[]
+}
+
+const emptyReviewSummary: ManualReviewSummary = {
+  total: 0,
+  by_reason: { no_qr: 0, qr_not_found: 0, no_face: 0, error: 0 },
+  orders: [],
+}
+
+const ISSUE_PILL_STYLES: Record<IssueType, string> = {
+  no_qr: 'bg-red-50 text-red-700',
+  qr_not_found: 'bg-amber-50 text-amber-800',
+  no_face: 'bg-pink-50 text-pink-700',
+  error: 'bg-rose-50 text-rose-700',
+}
+
 function OrderQueue({ onSelect }: { onSelect: (order: any) => void }) {
-  const { orders, progress } = useOrders()
+  const { orders } = useOrders()
   const [query, setQuery] = useState('')
   const [view, setView] = useState<ViewMode>('list')
+  const [summary, setSummary] = useState<ManualReviewSummary>(emptyReviewSummary)
+  const [loadingSummary, setLoadingSummary] = useState(true)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
 
-  const reviewOrders = orders.filter(o => (progress[o.id]?.manual_review ?? 0) > 0)
+  useEffect(() => {
+    api.get<ManualReviewSummary>('/orders/manual-review-summary/')
+      .then(response => setSummary(response.data))
+      .catch(error => setSummaryError(error.response?.data?.error || 'Could not load manual review counts.'))
+      .finally(() => setLoadingSummary(false))
+  }, [])
 
+  const countsByOrder = useMemo(() => new Map(summary.orders.map(item => [item.order_id, item])), [summary.orders])
+  const reviewOrders = useMemo(() => orders.filter(order => (countsByOrder.get(order.id)?.total ?? 0) > 0), [orders, countsByOrder])
   const filtered = useMemo(() => {
-    const q = query.toLowerCase()
+    const q = query.trim().toLowerCase()
     if (!q) return reviewOrders
-    return reviewOrders.filter(o =>
-      o.school_name.toLowerCase().includes(q) ||
-      o.batch_name.toLowerCase().includes(q) ||
-      String(o.id).includes(q),
+    return reviewOrders.filter(order =>
+      String(order.id).includes(q) ||
+      String(order.institution__name ?? order.school_name ?? '').toLowerCase().includes(q) ||
+      String(order.batch_name ?? '').toLowerCase().includes(q),
     )
   }, [reviewOrders, query])
 
-  const totalNeedingReview = reviewOrders.reduce(
-    (sum, o) => sum + (progress[o.id]?.manual_review ?? 0), 0
-  )
+  const getDeadline = (deadline?: string | null) => deadline
+    ? new Date(`${deadline}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    : '—'
+  const isDueSoon = (deadline?: string | null) => {
+    if (!deadline) return false
+    const due = new Date(`${deadline}T00:00:00`).getTime()
+    const remaining = due - new Date().setHours(0, 0, 0, 0)
+    return remaining >= 0 && remaining <= 24 * 60 * 60 * 1000
+  }
+  const clientName = (order: any) => order.institution__name ?? order.school_name ?? 'Client'
+  const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+  const reasonPills = (counts: ReviewOrderCounts['by_reason'], compact = false) => (Object.keys(ISSUE_LABELS) as IssueType[])
+    .filter(reason => counts[reason] > 0)
+    .map(reason => <span key={reason} className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-1 font-semibold', compact ? 'text-[7px]' : 'text-[8px]', ISSUE_PILL_STYLES[reason])}>{counts[reason]} {ISSUE_LABELS[reason]}</span>)
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Sub-header */}
-      <header className="sticky top-0 bg-white border-b border-gray-100 shadow-sm z-10">
-        <div className="flex items-center gap-4 px-8 py-3">
-          <span className="text-[15px] font-semibold text-gray-900">Manual Review</span>
-          {totalNeedingReview > 0 && (
-            <span className="text-[11px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full border border-red-100">
-              {totalNeedingReview} items need review
-            </span>
-          )}
-        </div>
-      </header>
-
-      <main className="flex-1 px-8 py-8 overflow-y-auto">
-        <div className="max-w-6xl w-full mx-auto">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-1">Review Queue</h2>
-            </div>
-            <div className="relative shrink-0 w-56">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-              <input type="text" placeholder="Search orders…" value={query}
-                onChange={e => setQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 placeholder:text-gray-400 transition-all" />
-            </div>
-            <ViewModeToggle value={view} onChange={setView} />
+    <div className="flex h-full flex-col overflow-hidden bg-[#f7f4ff]">
+      <main className="flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-5">
+        <div className="mx-auto w-full max-w-6xl">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <h1 className="text-[15px] font-bold text-slate-900">Manual Review</h1>
+            <span className="rounded-full bg-purple-100 px-2 py-1 text-[8px] font-semibold text-purple-700">{summary.total.toLocaleString()} photos need review</span>
           </div>
 
-          {reviewOrders.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-24 gap-3 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center">
-                <Check size={24} className="text-emerald-500" />
-              </div>
-              <p className="text-sm font-semibold text-gray-600">No items need review</p>
-              <p className="text-xs text-gray-400">All processed photos passed the AI pipeline.</p>
-            </div>
-          ) : view === 'list' ? (
-            <OperatorOrderTable
-              orders={filtered}
-              onSelect={onSelect}
-              actionLabel="Start Review"
-              renderDetail={order => `${progress[order.id]?.manual_review ?? 0} photos need review`}
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {filtered.length === 0 && (
-                <div className="py-12 text-center text-sm text-gray-400">
-                  No orders match &ldquo;{query}&rdquo;
-                </div>
-              )}
-              {filtered.map(order => {
-                const reviewCount = progress[order.id]?.manual_review ?? 0
-                const isUrgent = order.deadline && (() => {
-                  const diff = new Date(order.deadline).getTime() - Date.now()
-                  return diff > 0 && diff < 24 * 60 * 60 * 1000
-                })()
+          <section aria-label="Review issue totals" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {([
+              ['no_qr', QrCode],
+              ['qr_not_found', Search],
+              ['no_face', ScanFace],
+              ['error', Bug],
+            ] as const).map(([reason, Icon]) => <article key={reason} className="rounded-lg border border-purple-200 bg-white p-2.5 shadow-sm">
+              <div className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wide text-purple-700"><Icon size={10} />{ISSUE_LABELS[reason]}</div>
+              <p className="mt-1 text-lg font-bold leading-none text-slate-900">{summary.by_reason[reason].toLocaleString()}</p>
+              <p className="mt-1 text-[8px] text-slate-500">photos</p>
+            </article>)}
+          </section>
 
-                return (
-                  <div key={order.id}
-                    className={cn(
-                      'group bg-white rounded-2xl border shadow-sm hover:shadow-md transition-all duration-200 p-5',
-                      isUrgent ? 'border-red-100 hover:border-red-200' : 'border-gray-100 hover:border-blue-200',
-                    )}>
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                          <span className="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                            #{order.id}
-                          </span>
-                          <span className="text-[10px] font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {order.batch_name}
-                          </span>
-                          {isUrgent && (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold text-red-600 bg-red-50 border border-red-100 px-2 py-0.5 rounded-full uppercase tracking-wide">
-                              <AlertTriangle size={9} />Urgent
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="text-base font-semibold text-gray-900 mb-1">{order.school_name}</h3>
-                        <div className="flex items-center gap-4 text-[12px] text-gray-400 mb-2">
-                          <span className="flex items-center gap-1"><Users size={11} />{order.student_count.toLocaleString()} students</span>
-                          {order.deadline && (
-                            <span className="flex items-center gap-1">
-                              <Clock size={11} />
-                              {new Date(order.deadline).toLocaleDateString()}
-                            </span>
-                          )}
-                        </div>
-                        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-red-600">
-                          <AlertTriangle size={12} />{reviewCount} photo{reviewCount !== 1 ? 's' : ''} need review
-                        </span>
-                      </div>
-                      <button
-                        onClick={() => onSelect(order)}
-                        className={cn(
-                          'shrink-0 flex items-center gap-2 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm group-hover:scale-105 duration-200',
-                          isUrgent
-                            ? 'bg-red-600 hover:bg-red-700 text-white shadow-red-200'
-                            : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-200',
-                        )}>
-                        Start Review <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[11px] font-semibold text-slate-800">Orders with photos to review <span className="text-slate-400">({reviewOrders.length})</span></h2>
+            <div className="flex items-center gap-1.5">
+              <label className="relative">
+                <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search order ID or client" className="w-44 rounded-md border border-purple-100 bg-white py-1.5 pl-7 pr-2 text-[9px] outline-none placeholder:text-slate-400 focus:border-purple-300 sm:w-56" />
+              </label>
+              <ViewModeToggle value={view} onChange={setView} variant="purple" />
             </div>
-          )}
+          </div>
+
+          {summaryError ? <div role="alert" className="rounded-lg border border-red-200 bg-white px-4 py-8 text-center text-xs text-red-600">{summaryError}</div>
+            : loadingSummary ? <div className="grid min-h-48 place-items-center rounded-lg border border-purple-100 bg-white"><Loader2 className="animate-spin text-purple-500" size={20} /></div>
+              : orders.length === 0 ? <div className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-lg border border-purple-100 bg-white px-5 text-center">
+                <Users size={24} className="text-purple-300" />
+                <h3 className="text-sm font-semibold text-slate-700">No orders available</h3>
+                <p className="text-[10px] text-slate-500">Orders assigned to you will appear here when photos need review.</p>
+              </div>
+                : reviewOrders.length === 0 ? <div className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-lg border border-purple-100 bg-white px-5 text-center">
+                  <Check size={24} className="text-emerald-500" />
+                  <h3 className="text-sm font-semibold text-slate-700">No photos need review</h3>
+                  <p className="text-[10px] text-slate-500">Photos flagged by processing will appear here.</p>
+                </div>
+                  : filtered.length === 0 ? <div className="grid min-h-40 place-items-center rounded-lg border border-purple-100 bg-white text-xs text-slate-400">No orders match “{query}”.</div>
+                    : view === 'list' ? <div className="overflow-x-auto rounded-lg border border-purple-100 bg-white shadow-sm">
+                      <table className="w-full min-w-[720px] text-left">
+                        <thead className="bg-[#eee8fa] text-[8px] font-bold uppercase tracking-wide text-purple-800"><tr>
+                          {['Order', 'Client / Batch', 'Needs review', 'Deadline', 'Action'].map(label => <th key={label} className="px-3 py-2.5">{label}</th>)}
+                        </tr></thead>
+                        <tbody className="divide-y divide-purple-50">{filtered.map(order => {
+                          const counts = countsByOrder.get(order.id)!
+                          const name = clientName(order)
+                          const dueSoon = isDueSoon(order.deadline)
+                          return <tr key={order.id} className="hover:bg-purple-50/30">
+                            <td className="whitespace-nowrap px-3 py-2.5 text-[9px] font-semibold text-purple-700">#{order.id}</td>
+                            <td className="px-3 py-2.5"><div className="flex items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-purple-100 text-[8px] font-bold text-purple-700">{initials(name)}</span><div className="min-w-0"><p className="truncate text-[9px] font-semibold text-slate-800">{name}</p><p className="truncate text-[8px] text-slate-500">{order.batch_name}</p></div></div></td>
+                            <td className="px-3 py-2.5"><div className="mb-1 text-[9px] font-semibold text-slate-800">{counts.total} photos</div><div className="flex flex-wrap gap-1">{reasonPills(counts.by_reason, true)}</div></td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-[8px] text-slate-600">{getDeadline(order.deadline)}{dueSoon && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[7px] font-bold text-amber-800">DUE SOON</span>}</td>
+                            <td className="px-3 py-2.5"><button onClick={() => onSelect(order)} className="inline-flex items-center gap-1 rounded-md bg-purple-600 px-2.5 py-1.5 text-[8px] font-semibold text-white hover:bg-purple-700">Start Review <ChevronRight size={10} /></button></td>
+                          </tr>
+                        })}</tbody>
+                      </table>
+                    </div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {filtered.map(order => {
+                        const counts = countsByOrder.get(order.id)!
+                        const name = clientName(order)
+                        const dueSoon = isDueSoon(order.deadline)
+                        return <article key={order.id} className="rounded-lg border border-purple-200 bg-white p-3 shadow-sm">
+                          <div className="mb-2 flex items-center justify-between"><span className="text-[8px] font-semibold text-purple-700">#{order.id}</span><div className="text-right text-[8px] text-slate-500">{getDeadline(order.deadline)}{dueSoon && <p className="mt-0.5 rounded bg-amber-100 px-1 py-0.5 text-[7px] font-bold text-amber-800">DUE SOON</p>}</div></div>
+                          <div className="flex items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-purple-100 text-[8px] font-bold text-purple-700">{initials(name)}</span><div className="min-w-0"><h3 className="truncate text-[10px] font-semibold text-slate-800">{name}</h3><p className="truncate text-[8px] text-slate-500">{order.batch_name} · {order.student_count.toLocaleString()} subjects</p></div></div>
+                          <div className="mt-3 border-t border-purple-50 pt-2"><p className="mb-1 text-[9px] font-semibold text-slate-800">{counts.total} photos need review</p><div className="flex flex-wrap gap-1">{reasonPills(counts.by_reason, true)}</div></div>
+                          <div className="mt-3 flex justify-end"><button onClick={() => onSelect(order)} className="inline-flex items-center gap-1 rounded-md bg-purple-600 px-2.5 py-1.5 text-[8px] font-semibold text-white hover:bg-purple-700">Start Review <ChevronRight size={10} /></button></div>
+                        </article>
+                      })}
+                    </div>}
         </div>
       </main>
     </div>

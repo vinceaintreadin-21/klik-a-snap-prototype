@@ -16,11 +16,13 @@ from rest_framework.response import Response
 from api.models.orders import Order
 from api.models.subjects import Subject
 from api.models.quality_event import QualityEvent
+from api.models.processing_attempt import ProcessingAttempt
+from api.models.user_profile import UserProfile
 from api.services.qr_service import generate_student_qr
 from api.utils.permissions import check_order_access, check_student_access, OrderAction
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, F, Q
 
 
 @api_view(["GET"])
@@ -38,16 +40,67 @@ def student_detail_controller(request, order_id):
             "grade_level",
             "is_approved",
             "photo_status",
+            "operator_reviewed_at",
+            "client_revision_requested_at",
+            "client_revision_resolved_at",
+            "client_revision_reason",
             "is_walk_in",
             "processed_photo",
             "processed_photo_back",
             "fail_reason",
             "original_photo_url",
+            "photo",
             "extra_data",
         )
     )
 
+    subject_ids = [subject['id'] for subject in subjects]
+    latest_attempts = {}
+    attempt_counts = {}
+    if subject_ids:
+        for row in ProcessingAttempt.objects.filter(
+            order=order,
+            subject_id__in=subject_ids,
+        ).values('subject_id').annotate(count=Count('pk')):
+            attempt_counts[row['subject_id']] = row['count']
+
+        for attempt in ProcessingAttempt.objects.filter(
+            order=order,
+            subject_id__in=subject_ids,
+        ).order_by('subject_id', '-created_at'):
+            latest_attempts.setdefault(attempt.subject_id, attempt)
+
     for s in subjects:
+        if not s['original_photo_url'] and s['photo']:
+            s['original_photo_url'] = request.build_absolute_uri(
+                settings.MEDIA_URL + s['photo']
+            )
+        elif s['original_photo_url'] and not s['original_photo_url'].startswith(('http://', 'https://')):
+            s['original_photo_url'] = request.build_absolute_uri(
+                settings.MEDIA_URL + s['original_photo_url'].lstrip('/')
+            )
+        latest_attempt = latest_attempts.get(s['id'])
+        revision_active = bool(
+            s['client_revision_requested_at']
+            and (
+                not s['client_revision_resolved_at']
+                or s['client_revision_requested_at'] > s['client_revision_resolved_at']
+            )
+        )
+        s['client_revision_active'] = revision_active
+        s['review_status'] = (
+            'approved' if s['is_approved'] else
+            'revision_requested' if revision_active else
+            'reviewed' if s['operator_reviewed_at'] else
+            'awaiting_review'
+        )
+        if latest_attempt:
+            s['processing_stage'] = latest_attempt.stage
+            s['processing_time'] = latest_attempt.created_at
+            s['processing_elapsed_ms'] = latest_attempt.elapsed_ms
+            s['processing_tries'] = attempt_counts.get(s['id'], 1)
+            s['decoded_qr_data'] = latest_attempt.decoded_qr_data
+            s['source_photo_corrupt'] = latest_attempt.source_photo_corrupt
         if s["processed_photo"]:
             # In production, _render_id_card stores a full Cloudinary URL directly.
             # In development, it stores a relative path under MEDIA_URL.
@@ -60,6 +113,56 @@ def student_detail_controller(request, order_id):
                 )
         else:
             s["processed_photo_url"] = None
+
+        if s["processed_photo_back"]:
+            back_value = s["processed_photo_back"]
+            if back_value.startswith(("http://", "https://")):
+                s["processed_photo_back_url"] = back_value
+            else:
+                s["processed_photo_back_url"] = request.build_absolute_uri(
+                    settings.MEDIA_URL + back_value.lstrip("/")
+                )
+        else:
+            s["processed_photo_back_url"] = None
+
+        # Keep the existing client UI compatible until its replacement is provided.
+        # The database photo status remains reserved for processing state.
+        if revision_active and request.user.profile.role in (
+            UserProfile.Role.INSTITUTION,
+            UserProfile.Role.COORDINATOR,
+        ):
+            s['photo_status'] = Subject.PhotoStatus.MANUAL_REVIEW
+            s['fail_reason'] = s['client_revision_reason']
+
+    unmatched_attempts = ProcessingAttempt.objects.filter(
+        order=order,
+        subject__isnull=True,
+        outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+        fail_reason__in=('no_qr', 'qr_not_found', 'error'),
+    ).exclude(source_photo_url='').order_by('created_at')
+    for attempt in unmatched_attempts:
+        subjects.append({
+            "id": -attempt.id,
+            "processing_attempt_id": attempt.id,
+            "student_id": "",
+            "full_name": "Unlinked review photo",
+            "grade_level": "Unassigned",
+            "is_approved": False,
+            "photo_status": Subject.PhotoStatus.MANUAL_REVIEW,
+            "is_walk_in": False,
+            "processed_photo": None,
+            "processed_photo_back": None,
+            "processed_photo_url": None,
+            "fail_reason": attempt.fail_reason,
+            "original_photo_url": attempt.source_photo_url,
+            "decoded_qr_data": attempt.decoded_qr_data,
+            "processing_stage": attempt.stage,
+            "processing_time": attempt.created_at,
+            "processing_elapsed_ms": attempt.elapsed_ms,
+            "processing_tries": 1,
+            "source_photo_corrupt": attempt.source_photo_corrupt,
+            "extra_data": {},
+        })
 
     return Response(subjects)
 
@@ -125,6 +228,7 @@ def quick_add_student(request, order_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def manual_link_photo(request, order_id):
     """Fail-Safe B: Operator manually links an unmatched photo to a subject"""
 
@@ -154,30 +258,60 @@ def manual_link_photo(request, order_id):
     try:
         subject_id = request.data.get("student_id")
         photo_file = request.FILES.get("photo")
+        attempt_id = request.data.get("processing_attempt_id")
 
-        if not subject_id or photo_file is None:
-            return Response({"error": "subject id and photo are required"}, status=400)
+        if not subject_id or (photo_file is None and not attempt_id):
+            return Response({"error": "subject id and either a photo or unmatched processing attempt are required"}, status=400)
 
         subject = Subject.objects.get(id=subject_id, order_id=order_id)
 
-        upload_result = cloudinary.uploader.upload(
-            photo_file,
-            folder=f"student_photos/order_{order_id}/manual",
-            resource_type="image",
-            use_filename=True,
-            unique_filename=True,
-        )
+        attempt = None
+        if attempt_id:
+            attempt = ProcessingAttempt.objects.select_for_update().filter(
+                id=attempt_id,
+                order=order,
+                subject__isnull=True,
+                outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+                fail_reason__in=('no_qr', 'qr_not_found', 'error'),
+            ).exclude(source_photo_url='').first()
+            if attempt is None:
+                return Response({"error": "Unassigned review photo was not found or has already been linked"}, status=404)
+        if photo_file is not None:
+            upload_result = cloudinary.uploader.upload(
+                photo_file,
+                folder=f"student_photos/order_{order_id}/manual",
+                resource_type="image",
+                use_filename=True,
+                unique_filename=True,
+            )
+            photo_url = upload_result["secure_url"]
+        elif attempt is not None:
+            photo_url = attempt.source_photo_url
+        else:
+            return Response({"error": "A replacement photo is required"}, status=400)
 
-        subject.original_photo_url = upload_result["secure_url"]
+        subject.original_photo_url = photo_url
         subject.photo_status = Subject.PhotoStatus.PENDING  # Re-queue for processing
         subject.fail_reason = ""
         subject.is_approved = False
-        subject.save()
+        subject.operator_reviewed_at = None
+        subject.save(update_fields=[
+            "original_photo_url", "photo_status", "fail_reason", "is_approved",
+            "operator_reviewed_at", "updated_at",
+        ])
+        if order.submitted_for_client_at:
+            order.submitted_for_client_at = None
+            order.save(update_fields=["submitted_for_client_at", "updated_at"])
+
+        if attempt is not None:
+            attempt.subject = subject
+            attempt.record_matched = True
+            attempt.save(update_fields=["subject", "record_matched"])
 
         return Response(
             {
                 "message": f"Photo linked to {subject.full_name}. Re-queued for processing.",
-                "photo_url": upload_result["secure_url"],
+                "photo_url": photo_url,
             }
         )
     except Subject.DoesNotExist:
@@ -212,9 +346,18 @@ def approve_order(request, order_id):
         if order.status != Order.Status.PROOFING:
             return Response({"error": "Order is not in PROOFING status"}, status=400)
 
+        if not order.submitted_for_client_at:
+            return Response({"error": "Order has not been sent for client approval"}, status=400)
+
         subjects = Subject.objects.filter(order=order)
         total = subjects.count()
         unresolved = subjects.exclude(photo_status=Subject.PhotoStatus.PROCESSED).count()
+        revision_pending = subjects.filter(
+            client_revision_requested_at__isnull=False,
+        ).filter(
+            Q(client_revision_resolved_at__isnull=True)
+            | Q(client_revision_resolved_at__lt=F('client_revision_requested_at'))
+        ).count()
         missing_output_filter = Q(processed_photo="") | Q(processed_photo__isnull=True)
         requires_back = order.layouts.filter(side="BACK").exists()
         if requires_back:
@@ -223,13 +366,14 @@ def approve_order(request, order_id):
             missing_output_filter, photo_status=Subject.PhotoStatus.PROCESSED
         ).count()
 
-        if total == 0 or unresolved or missing_output:
+        if total == 0 or unresolved or missing_output or revision_pending:
             return Response(
                 {
                     "error": "Batch is incomplete",
                     "total": total,
                     "unresolved": unresolved,
                     "missing_rendered_output": missing_output,
+                    "revision_pending": revision_pending,
                     "requires_back": requires_back,
                 },
                 status=400,
@@ -261,8 +405,19 @@ def approve_student(request, student_id):
             return Response({"error": "Subject not found"}, status=404)
         if order.status != Order.Status.PROOFING:
             return Response({"error": "Order is not in PROOFING status"}, status=400)
+        if not order.submitted_for_client_at:
+            return Response({"error": "Order has not been sent for client approval"}, status=400)
         if subject.photo_status != Subject.PhotoStatus.PROCESSED or not subject.processed_photo:
             return Response({"error": "A rendered card is required before approval"}, status=400)
+        has_active_revision = bool(
+            subject.client_revision_requested_at
+            and (
+                not subject.client_revision_resolved_at
+                or subject.client_revision_requested_at > subject.client_revision_resolved_at
+            )
+        )
+        if has_active_revision:
+            return Response({"error": "This ID has an unresolved revision request"}, status=400)
 
         subject.is_approved = True
         subject.save(update_fields=["is_approved", "updated_at"])
@@ -277,12 +432,128 @@ def request_revision(request, student_id):
     if err is not None:
         return err
 
-    return _flag_subject_for_review(
-        subject, request.data.get("reason", "revision_requested"),
-        allowed_statuses=(Order.Status.PROOFING,),
-        quality_event_type=QualityEvent.EventType.REVISION_REQUESTED,
-        actor=request.user,
-    )
+    reason = request.data.get("reason", "revision_requested")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 100:
+        return Response({"error": "Provide a revision reason of 1 to 100 characters"}, status=400)
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().filter(pk=subject.order_id).first()
+        if order is None:
+            return Response({"error": "Order not found"}, status=404)
+        if order.status != Order.Status.PROOFING:
+            return Response({"error": "This order is not open for client proofing"}, status=400)
+
+        now = timezone.now()
+        subject.client_revision_requested_at = now
+        subject.client_revision_resolved_at = None
+        subject.client_revision_reason = reason.strip()
+        subject.is_approved = False
+        subject.save(update_fields=[
+            "client_revision_requested_at", "client_revision_resolved_at",
+            "client_revision_reason", "is_approved", "updated_at",
+        ])
+        order.submitted_for_client_at = None
+        order.save(update_fields=["submitted_for_client_at", "updated_at"])
+        QualityEvent.objects.create(
+            order=order,
+            subject=subject,
+            institution=order.institution,
+            event_type=QualityEvent.EventType.REVISION_REQUESTED,
+            stage=QualityEvent.Stage.CLIENT_PROOFING,
+            code="client_revision_requested",
+            message=reason.strip(),
+            created_by=request.user,
+        )
+
+    return Response({
+        "id": subject.pk,
+        "client_revision_active": True,
+        "client_revision_reason": subject.client_revision_reason,
+        "review_status": "revision_requested",
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mark_subject_reviewed(request, student_id):
+    subject, err = check_student_access(request, student_id, action=OrderAction.PROCESS)
+    if err:
+        return err
+    if request.user.profile.role != UserProfile.Role.OPERATOR:
+        return Response({"error": "Operator access required"}, status=403)
+    if subject.order.status != Order.Status.PROOFING:
+        return Response({"error": "This order is not open for operator review"}, status=400)
+    if subject.photo_status != Subject.PhotoStatus.PROCESSED or not subject.processed_photo:
+        return Response({"error": "A processed ID card is required before marking it reviewed"}, status=400)
+
+    now = timezone.now()
+    subject.operator_reviewed_at = now
+    updates = ["operator_reviewed_at", "updated_at"]
+    if subject.client_revision_requested_at and (
+        not subject.client_revision_resolved_at
+        or subject.client_revision_requested_at > subject.client_revision_resolved_at
+    ):
+        subject.client_revision_resolved_at = now
+        updates.append("client_revision_resolved_at")
+    subject.save(update_fields=updates)
+    return Response({"id": subject.pk, "review_status": "reviewed"})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def send_subject_to_manual_review(request, student_id):
+    subject, err = check_student_access(request, student_id, action=OrderAction.PROCESS)
+    if err:
+        return err
+    if request.user.profile.role != UserProfile.Role.OPERATOR:
+        return Response({"error": "Operator access required"}, status=403)
+    if subject.order.status != Order.Status.PROOFING:
+        return Response({"error": "This order is not open for operator proofing"}, status=400)
+
+    subject.photo_status = Subject.PhotoStatus.MANUAL_REVIEW
+    subject.fail_reason = "error"
+    subject.is_approved = False
+    subject.operator_reviewed_at = None
+    subject.save(update_fields=[
+        "photo_status", "fail_reason", "is_approved", "operator_reviewed_at", "updated_at",
+    ])
+    if subject.order.submitted_for_client_at:
+        subject.order.submitted_for_client_at = None
+        subject.order.save(update_fields=["submitted_for_client_at", "updated_at"])
+    return Response({
+        "id": subject.pk,
+        "photo_status": subject.photo_status,
+        "review_status": "awaiting_review",
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def submit_order_for_client_approval(request, order_id):
+    order, err = check_order_access(request, order_id, action=OrderAction.PROCESS)
+    if err:
+        return err
+    if request.user.profile.role != UserProfile.Role.OPERATOR:
+        return Response({"error": "Operator access required"}, status=403)
+    if order.status != Order.Status.PROOFING:
+        return Response({"error": "Order is not in operator proofing"}, status=400)
+
+    outstanding_revisions = Subject.objects.filter(
+        order=order,
+        client_revision_requested_at__isnull=False,
+    ).filter(
+        Q(client_revision_resolved_at__isnull=True)
+        | Q(client_revision_resolved_at__lt=F("client_revision_requested_at"))
+    ).count()
+    if outstanding_revisions:
+        return Response({
+            "error": "Review all client revision requests before submitting",
+            "outstanding_revisions": outstanding_revisions,
+        }, status=400)
+
+    order.submitted_for_client_at = timezone.now()
+    order.save(update_fields=["submitted_for_client_at", "updated_at"])
+    return Response({"id": order.id, "status": order.status, "submitted_for_client_at": order.submitted_for_client_at})
 
 
 @api_view(["POST"])
@@ -356,6 +627,17 @@ def reprocess_student(request, student_id):
     if not subject.original_photo_url:
         return Response({"error": "No photo available to reprocess"}, status=400)
 
+    subject.photo_status = Subject.PhotoStatus.PENDING
+    subject.fail_reason = ""
+    subject.is_approved = False
+    subject.operator_reviewed_at = None
+    subject.save(update_fields=[
+        "photo_status", "fail_reason", "is_approved", "operator_reviewed_at", "updated_at",
+    ])
+    if subject.order.submitted_for_client_at:
+        subject.order.submitted_for_client_at = None
+        subject.order.save(update_fields=["submitted_for_client_at", "updated_at"])
+
     # Manually linked photos have no QR code — route to the bypass path
     if "/manual/" in subject.original_photo_url:
         return _process_linked_photo(subject)
@@ -422,6 +704,8 @@ def _process_linked_photo(subject):
             subject.processed_photo_back = outputs.get("BACK")
             subject.photo_status = "PROCESSED"
             subject.fail_reason = ""
+            subject.is_approved = False
+            subject.operator_reviewed_at = None
             subject.save()
         except Exception as e:
             print(f"process_linked_photo error for subject {subject.id}: {e}")

@@ -1,5 +1,4 @@
 import ViewModeToggle, { type ViewMode } from '../../components/shared/ViewModeToggle'
-import OperatorOrderTable from '../../components/operator/OperatorOrderTable'
 import { useOrderSelection } from '../../hooks/useOrderSelection'
 /**
  * PipelinePage — live AI processing pipeline monitor.
@@ -13,8 +12,8 @@ import { useOrders } from '../../context/OrderContext'
 import api from '../../utils/api'
 import {
   QrCode, Crop, ScanFace, UserCheck, BarChart2, CreditCard,
-  ChevronLeft, Users, Calendar, CheckCircle2, Loader2,
-  AlertTriangle, Pause, XCircle, Wifi, Search, Filter,
+  ChevronLeft, CheckCircle2, Loader2,
+  AlertTriangle, Pause, XCircle, Search,
   RefreshCw,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -31,12 +30,12 @@ interface PipelineStage {
 }
 
 const STAGES: PipelineStage[] = [
-  { key: 'read-qr',       label: 'Read QR',      Icon: QrCode    },
-  { key: 'crop',          label: 'Crop',          Icon: Crop      },
-  { key: 'extract-face',  label: 'Extract Face',  Icon: ScanFace  },
-  { key: 'match-student', label: 'Match Student', Icon: UserCheck },
-  { key: 'confidence',    label: 'Confidence',    Icon: BarChart2 },
-  { key: 'generate-id',   label: 'Generate ID',   Icon: CreditCard},
+  { key: 'read-qr',       label: 'Read QR Card',     Icon: QrCode    },
+  { key: 'crop',          label: 'Crop Photo',        Icon: Crop      },
+  { key: 'extract-face',  label: 'Find Face',         Icon: ScanFace  },
+  { key: 'match-student', label: 'Match to Subject',  Icon: UserCheck },
+  { key: 'confidence',    label: 'Check Match',       Icon: BarChart2 },
+  { key: 'generate-id',   label: 'Make ID Card',      Icon: CreditCard},
 ]
 
 /**
@@ -73,10 +72,11 @@ function stageStateFor(stageKey: StageKey, activeKey: StageKey): StageState {
 interface StreamEntry {
   id: number
   file: string          // photo filename or student ID
+  subjectId: string
   studentName: string | null
   failReason: string | null
   confidence: number    // 0–100; derived from fail_reason + photo_status
-  status: 'matched' | 'processing' | 'needs-review'
+  status: 'matched' | 'processing' | 'needs-review' | 'error'
   hue: number           // colour for the placeholder thumbnail
   photoUrl: string | null
 }
@@ -86,6 +86,7 @@ function studentToEntry(s: any, idx: number): StreamEntry {
   const hues = [210, 160, 280, 45, 25, 190, 330, 0, 120, 60]
   const status: StreamEntry['status'] =
     s.photo_status === 'PROCESSED'     ? 'matched'
+    : s.photo_status === 'MANUAL_REVIEW' && s.fail_reason === 'error' ? 'error'
     : s.photo_status === 'MANUAL_REVIEW' ? 'needs-review'
     : 'processing'
 
@@ -97,6 +98,7 @@ function studentToEntry(s: any, idx: number): StreamEntry {
 
   return {
     id:          s.id,
+    subjectId:   s.student_id ?? '',
     file:        s.original_photo_url
       ? s.original_photo_url.split('/').pop() ?? `IMG_${s.id}.jpg`
       : `${s.student_id}.jpg`,
@@ -142,11 +144,13 @@ function StatusBadge({ status }: { status: StreamEntry['status'] }) {
       status === 'matched'      && 'bg-emerald-50 text-emerald-700 border-emerald-200',
       status === 'processing'   && 'bg-blue-50 text-blue-600 border-blue-200',
       status === 'needs-review' && 'bg-red-50 text-red-600 border-red-200',
+      status === 'error'        && 'bg-red-50 text-red-700 border-red-200',
     )}>
       {status === 'processing'   && <Loader2 size={9} className="animate-spin" />}
       {status === 'matched'      && <CheckCircle2 size={9} />}
       {status === 'needs-review' && <AlertTriangle size={9} />}
-      {status === 'matched' ? 'Matched' : status === 'processing' ? 'Processing' : 'Needs Review'}
+      {status === 'error' && <XCircle size={9} />}
+      {status === 'matched' ? 'Matched' : status === 'processing' ? 'Processing' : status === 'error' ? 'Error' : 'Needs Review'}
     </span>
   )
 }
@@ -155,7 +159,7 @@ function StatusBadge({ status }: { status: StreamEntry['status'] }) {
 
 function StageFlow({ activeKey }: { activeKey: StageKey }) {
   return (
-    <div className="flex items-center justify-center gap-0 py-5 px-6 bg-white border-b border-gray-100">
+    <div className="flex items-center justify-center gap-0 border-b border-purple-100 bg-white px-4 py-3 sm:px-6 sm:py-4">
       {STAGES.map((stage, i) => {
         const state = stageStateFor(stage.key, activeKey)
         const Icon  = stage.Icon
@@ -164,8 +168,8 @@ function StageFlow({ activeKey }: { activeKey: StageKey }) {
             <div className="flex flex-col items-center gap-2">
               <div className={cn(
                 'w-10 h-10 rounded-full flex items-center justify-center transition-all',
-                state === 'done'    && 'bg-blue-600 shadow-md shadow-blue-200',
-                state === 'active'  && 'bg-blue-600 ring-4 ring-blue-100 shadow-md shadow-blue-200',
+                state === 'done'    && 'bg-purple-600 shadow-md shadow-purple-200',
+                state === 'active'  && 'bg-purple-600 ring-4 ring-purple-100 shadow-md shadow-purple-200',
                 state === 'pending' && 'bg-gray-100',
               )}>
                 {state === 'done' ? (
@@ -178,8 +182,8 @@ function StageFlow({ activeKey }: { activeKey: StageKey }) {
               </div>
               <span className={cn(
                 'text-[10px] font-bold uppercase tracking-wider',
-                state === 'done'    && 'text-blue-600',
-                state === 'active'  && 'text-blue-700',
+                state === 'done'    && 'text-purple-600',
+                state === 'active'  && 'text-purple-700',
                 state === 'pending' && 'text-gray-400',
               )}>
                 {stage.label}
@@ -188,7 +192,7 @@ function StageFlow({ activeKey }: { activeKey: StageKey }) {
             {i < STAGES.length - 1 && (
               <div className={cn(
                 'w-14 h-0.5 mx-1 mb-5 transition-colors',
-                state === 'done' ? 'bg-blue-400' : 'bg-gray-200',
+                state === 'done' ? 'bg-purple-400' : 'bg-gray-200',
               )} />
             )}
           </div>
@@ -200,142 +204,178 @@ function StageFlow({ activeKey }: { activeKey: StageKey }) {
 
 // ─── Order select (view 1) ────────────────────────────────────────────────────
 
+type PipelineFilter = 'All' | 'Processing' | 'Needs review' | 'Errors' | 'Finished' | 'Not started'
+
+const pipelineCategory = (order: any): Exclude<PipelineFilter, 'All'> => {
+  if (order.status === 'FAILED') return 'Errors'
+  if (order.status === 'PROCESSING') return 'Processing'
+  if (order.status === 'PROOFING' || (order.manual_review_count ?? 0) > 0) return 'Needs review'
+  if (['APPROVED', 'PRINTING', 'COMPLETED'].includes(order.status)) return 'Finished'
+  return 'Not started'
+}
+
 function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
   const { orders, progress } = useOrders()
+  const navigate = useNavigate()
   const [view, setView] = useState<ViewMode>('list')
+  const [activeFilter, setActiveFilter] = useState<PipelineFilter>('All')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const pageSize = 5
 
   const pipelineOrders = orders.filter(o =>
-    ['PROCESSING', 'PROOFING', 'APPROVED', 'PENDING'].includes(o.status),
+    ['PROCESSING', 'PROOFING', 'APPROVED', 'PENDING', 'FAILED', 'PRINTING', 'COMPLETED'].includes(o.status),
   )
+  const filters: PipelineFilter[] = ['All', 'Processing', 'Needs review', 'Errors', 'Finished', 'Not started']
+  const filterCount = (filter: PipelineFilter) => filter === 'All'
+    ? pipelineOrders.length
+    : pipelineOrders.filter(order => pipelineCategory(order) === filter).length
+  const searchTerm = search.trim().toLowerCase()
+  const filteredOrders = pipelineOrders.filter(order => {
+    const matchesFilter = activeFilter === 'All' || pipelineCategory(order) === activeFilter
+    const client = (order.institution__name ?? order.school_name ?? '').toLowerCase()
+    const matchesSearch = !searchTerm || String(order.id).includes(searchTerm) || client.includes(searchTerm)
+    return matchesFilter && matchesSearch
+  })
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const visibleOrders = filteredOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const firstVisible = filteredOrders.length ? (currentPage - 1) * pageSize + 1 : 0
+  const lastVisible = Math.min(currentPage * pageSize, filteredOrders.length)
 
-  if (pipelineOrders.length === 0) {
-    return (
-      <div className="max-w-6xl mx-auto py-8 px-6">
-        <div className="mb-7">
-          <h2 className="text-xl font-bold text-gray-900 mb-1">Select a Pipeline</h2>
-          <div className="mt-4 flex justify-end">
-            <ViewModeToggle value={view} onChange={setView} />
-          </div>
-        </div>
-        <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-gray-50 border border-gray-200 flex items-center justify-center">
-            <RefreshCw size={20} className="text-gray-300" />
-          </div>
-          <p className="text-sm font-semibold text-gray-500">No active pipelines</p>
-        </div>
-      </div>
-    )
+  const orderProgress = (order: any) => {
+    const details = progress[order.id] ?? {
+      processed: order.processed_count ?? 0,
+      manual_review: order.manual_review_count ?? 0,
+      total: order.student_count ?? 0,
+    }
+    const total = details.total ?? order.student_count ?? 0
+    const processed = order.status === 'COMPLETED' ? total : details.processed ?? 0
+    return { total, processed, pct: total > 0 ? Math.min(100, Math.round(processed / total * 100)) : 0 }
+  }
+
+  const actionFor = (order: any) => {
+    if (['COMPLETED', 'APPROVED', 'PRINTING'].includes(order.status)) return 'View Results'
+    if (order.status === 'PENDING' && !order.has_layout) return 'Set Up Layout'
+    if (order.status === 'PENDING') return 'Not started'
+    return 'Open Pipeline'
+  }
+
+  const performAction = (order: any) => {
+    if (actionFor(order) === 'Set Up Layout') {
+      navigate('/operator/layout-builder', { state: { orderId: order.id } })
+      return
+    }
+    if (order.status !== 'PENDING') onSelect(order)
   }
 
   return (
-    <div className="max-w-6xl mx-auto py-8 px-6">
-      <div className="mb-7">
-        <h2 className="text-xl font-bold text-gray-900 mb-1">Select a Pipeline</h2>
+    <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-[#f7f4ff] px-3 py-4 sm:px-5 sm:py-5">
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[15px] font-bold text-slate-900">Select a Pipeline</h2>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+            <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search order ID or client" className="w-full rounded-md border border-purple-100 bg-white py-1.5 pl-7 pr-2 text-[10px] outline-none placeholder:text-slate-400 focus:border-purple-300" />
+          </label>
+          <ViewModeToggle value={view} onChange={(mode) => { setView(mode); setPage(1) }} variant="purple" />
+        </div>
       </div>
-      <div className="mb-4 flex justify-end">
-        <ViewModeToggle value={view} onChange={setView} />
+
+      <div className="mb-3 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
+        {filters.map((filter) => <button key={filter} type="button" onClick={() => { setActiveFilter(filter); setPage(1) }} className={cn(
+          'whitespace-nowrap rounded-full px-2.5 py-1 text-[8px] font-semibold transition-colors',
+          activeFilter === filter ? 'bg-purple-600 text-white' : 'border border-purple-100 bg-white text-slate-600 hover:bg-purple-50',
+        )}>{filter} <span className="ml-0.5 opacity-75">{filterCount(filter)}</span></button>)}
       </div>
-      {view === 'list' ? (
-        <OperatorOrderTable
-          orders={pipelineOrders}
-          onSelect={onSelect}
-          actionLabel={order => order.status === 'PENDING' ? 'Queued' : 'Open Pipeline'}
-          isActionDisabled={order => order.status === 'PENDING'}
-          renderDetail={order => `${progress[order.id]?.processed ?? 0} processed`}
-        />
-      ) : (
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {pipelineOrders.map((order) => {
-          const p = progress[order.id] ?? { processed: 0, manual_review: 0, total: order.student_count }
-          const pct = p.total > 0 ? Math.round((p.processed / p.total) * 100) : 0
-          const isLive = order.status === 'PROCESSING'
-          const isQueued = order.status === 'PENDING'
 
-          return (
-            <div
-              key={order.id}
-              className="group bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-blue-200 transition-all duration-200 p-5"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  {/* Badges row */}
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                      #{order.id}
-                    </span>
-                    <span className="text-[10px] font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                      {order.batch_name}
-                    </span>
-                    {isLive && (
-                      <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full uppercase tracking-wide">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Live
-                      </span>
-                    )}
-                    {isQueued && (
-                      <span className="text-[10px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full uppercase tracking-wide">
-                        Queued
-                      </span>
-                    )}
-                    {order.status === 'PROOFING' && (
-                      <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full uppercase tracking-wide">
-                        Proofing
-                      </span>
-                    )}
-                    {order.status === 'APPROVED' && (
-                      <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full uppercase tracking-wide">
-                        Approved
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="text-base font-semibold text-gray-900 mb-2">{order.school_name}</h3>
-
-                  <div className="flex items-center gap-4 text-[12px] text-gray-400 mb-3">
-                    <span className="flex items-center gap-1">
-                      <Users size={11} />
-                      {order.student_count.toLocaleString()} students
-                    </span>
-                    {order.deadline && (
-                      <span className="flex items-center gap-1">
-                        <Calendar size={11} />
-                        Due {new Date(order.deadline).toLocaleDateString()}
-                      </span>
-                    )}
-                    {isLive && p.processed > 0 && (
-                      <span className="text-blue-500 font-medium">
-                        {p.processed.toLocaleString()} processed · {(p.total - p.processed)} remaining
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Progress bar */}
-                  <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                    <div
-                      className={cn(
-                        'h-full rounded-full transition-all',
-                        isLive ? 'bg-blue-500' : 'bg-gray-300',
-                      )}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-gray-400 mt-1">{pct}% complete</p>
-                </div>
-
-                <button
-                  onClick={() => onSelect(order)}
-                  disabled={isQueued}
-                  className="shrink-0 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-blue-200 group-hover:enabled:scale-105"
-                >
-                  {isQueued ? 'Queued' : 'Open Pipeline'}
-                  {!isQueued && <ChevronLeft size={14} className="rotate-180" />}
-                </button>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {filteredOrders.length === 0 ? <div className="grid h-full min-h-40 place-items-center rounded-lg border border-purple-100 bg-white text-center text-[11px] text-slate-400">
+          {pipelineOrders.length === 0 ? 'No pipeline orders yet.' : 'No pipelines match this search or filter.'}
+        </div> : view === 'list' ? <div className="overflow-x-auto rounded-lg border border-purple-100 bg-white shadow-sm">
+          <table className="w-full min-w-[780px] text-left text-[10px]">
+            <thead className="bg-[#eee8fa] text-[9px] uppercase tracking-wide text-purple-800">
+              <tr>{['Order', 'Client', 'Processing', 'Photos', 'Deadline', 'Actions'].map((label) => <th key={label} className="px-3 py-2.5 font-semibold">{label}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-purple-50">
+              {visibleOrders.map((order) => {
+                const category = pipelineCategory(order)
+                const { total, processed, pct } = orderProgress(order)
+                const reviewCount = order.manual_review_count ?? progress[order.id]?.manual_review ?? 0
+                const statusStyle = category === 'Processing' ? 'bg-purple-100 text-purple-800'
+                  : category === 'Needs review' ? 'bg-amber-100 text-amber-800'
+                    : category === 'Errors' ? 'bg-red-100 text-red-700'
+                      : category === 'Finished' ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-slate-100 text-slate-600'
+                return <tr key={order.id} className="hover:bg-purple-50/30">
+                  <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-purple-700">#{order.id}</td>
+                  <td className="min-w-48 px-3 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-purple-100 text-[8px] font-bold text-purple-700">{(order.institution__name ?? order.school_name ?? 'C').trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join('').toUpperCase()}</span>
+                      <div className="min-w-0"><p className="truncate text-[10px] font-semibold text-slate-800">{order.institution__name ?? order.school_name}</p><p className="truncate text-[8px] text-slate-500">{order.batch_name}</p></div>
+                    </div>
+                  </td>
+                  <td className="min-w-36 px-3 py-2.5">
+                    <span className={cn('rounded-full px-2 py-1 text-[8px] font-semibold', statusStyle)}>{category}</span>
+                    {reviewCount > 0 && <span className="ml-1 rounded-full bg-amber-50 px-1.5 py-1 text-[8px] font-semibold text-amber-700">△ {reviewCount} need review</span>}
+                  </td>
+                  <td className="min-w-36 px-3 py-2.5">
+                    {category === 'Not started' && !order.has_layout ? <span className="text-[8px] text-slate-400">Not started</span> : <>
+                      <div className="mb-1 flex items-center justify-between text-[8px] text-slate-500"><span className="font-semibold text-purple-700">{pct}%</span><span>{processed.toLocaleString()} of {total.toLocaleString()}</span></div>
+                      <div className="h-1 overflow-hidden rounded-full bg-purple-100"><div className={cn('h-full rounded-full', category === 'Finished' ? 'bg-emerald-500' : category === 'Errors' ? 'bg-red-400' : 'bg-purple-500')} style={{ width: `${pct}%` }} /></div>
+                    </>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-[9px] text-slate-500">{order.deadline ? new Date(`${order.deadline}T00:00:00`).toLocaleDateString() : '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <button type="button" disabled={actionFor(order) === 'Not started'} onClick={() => performAction(order)} className={cn('rounded-md px-3 py-1.5 text-[8px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60', actionFor(order) === 'Set Up Layout' ? 'border border-purple-200 bg-white text-slate-700 hover:bg-purple-50' : actionFor(order) === 'View Results' ? 'border border-purple-200 bg-white text-purple-700 hover:bg-purple-50' : 'bg-purple-600 text-white hover:bg-purple-700')}>{actionFor(order)}{actionFor(order) === 'Set Up Layout' ? ' ›' : actionFor(order) === 'Open Pipeline' ? ' ›' : ''}</button>
+                  </td>
+                </tr>
+              })}
+            </tbody>
+          </table>
+        </div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visibleOrders.map((order) => {
+            const category = pipelineCategory(order)
+            const { total, processed, pct } = orderProgress(order)
+            const reviewCount = order.manual_review_count ?? progress[order.id]?.manual_review ?? 0
+            const statusStyle = category === 'Processing' ? 'bg-purple-100 text-purple-800'
+              : category === 'Needs review' ? 'bg-amber-100 text-amber-800'
+                : category === 'Errors' ? 'bg-red-100 text-red-700'
+                  : category === 'Finished' ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-slate-100 text-slate-600'
+            return <article key={order.id} className={cn('overflow-hidden rounded-lg border bg-white shadow-sm', category === 'Errors' ? 'border-red-200' : category === 'Needs review' ? 'border-amber-200' : 'border-purple-100')}>
+              <div className={cn('flex items-center justify-between gap-2 px-3 py-2', category === 'Finished' ? 'bg-emerald-50' : category === 'Not started' ? 'bg-slate-100' : 'bg-purple-100')}>
+                <span className="text-[8px] font-semibold text-purple-800">#{order.id}</span>
+                <span className={cn('rounded-full px-2 py-0.5 text-[8px] font-semibold', statusStyle)}>{category === 'Finished' ? '✓ ' : category === 'Processing' ? '• ' : ''}{category}</span>
               </div>
-            </div>
-          )
-        })}
+              <div className="p-3">
+                {reviewCount > 0 && <div className="mb-1 flex flex-wrap gap-1"><span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[7px] font-semibold text-amber-700">△ {reviewCount} need review</span></div>}
+                <div className="flex items-center gap-2">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-purple-100 text-[8px] font-bold text-purple-700">{(order.institution__name ?? order.school_name ?? 'C').trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join('').toUpperCase()}</span>
+                  <h3 className="truncate text-[10px] font-semibold text-slate-800">{order.institution__name ?? order.school_name}</h3>
+                </div>
+                <p className="mt-1 truncate text-[8px] text-slate-500">{order.batch_name} · Due {order.deadline ? new Date(`${order.deadline}T00:00:00`).toLocaleDateString() : '—'}</p>
+                {category === 'Not started' && !order.has_layout ? <p className="mt-2 text-[8px] text-slate-400">Layout not set up</p> : <>
+                  <div className="mt-2 mb-1 flex items-center justify-between text-[8px] text-slate-500"><span className="font-semibold text-purple-700">{processed.toLocaleString()} of {total.toLocaleString()} photos</span><span>{pct}%</span></div>
+                  <div className="h-1 overflow-hidden rounded-full bg-purple-100"><div className={cn('h-full rounded-full', category === 'Finished' ? 'bg-emerald-500' : category === 'Errors' ? 'bg-red-400' : 'bg-purple-500')} style={{ width: `${pct}%` }} /></div>
+                </>}
+                <div className="mt-2 flex justify-end">
+                  <button type="button" disabled={actionFor(order) === 'Not started'} onClick={() => performAction(order)} className={cn('rounded-md px-3 py-1.5 text-[8px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60', actionFor(order) === 'Set Up Layout' ? 'border border-purple-200 bg-white text-slate-700 hover:bg-purple-50' : actionFor(order) === 'View Results' ? 'border border-purple-200 bg-white text-purple-700 hover:bg-purple-50' : 'bg-purple-600 text-white hover:bg-purple-700')}>{actionFor(order)}{actionFor(order) === 'Set Up Layout' ? ' ›' : actionFor(order) === 'Open Pipeline' ? ' ›' : ''}</button>
+                </div>
+              </div>
+            </article>
+          })}
+        </div>}
       </div>
-      )}
+
+      <div className="mt-3 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-purple-100 bg-white px-3 py-2 text-[8px] text-slate-500">
+        <span>Showing {firstVisible}–{lastVisible} of {filteredOrders.length} orders</span>
+        <div className="flex items-center gap-1">
+          <button aria-label="Previous page" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="rounded border border-purple-100 px-2 py-1 disabled:opacity-40">‹ Prev</button>
+          {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => <button key={pageNumber} aria-label={`Page ${pageNumber}`} onClick={() => setPage(pageNumber)} className={cn('min-w-6 rounded border px-2 py-1', pageNumber === currentPage ? 'border-purple-600 bg-purple-600 text-white' : 'border-purple-100 hover:bg-purple-50')}>{pageNumber}</button>)}
+          <button aria-label="Next page" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="rounded border border-purple-100 px-2 py-1 disabled:opacity-40">Next ›</button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -343,7 +383,7 @@ function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
 // ─── Live Pipeline (view 2) ───────────────────────────────────────────────────
 
 function LivePipeline({ order }: { order: any }) {
-  const { progress, currentStage, updateStatus, connectOrderSocket } = useOrders()
+  const { progress, currentStage, connectOrderSocket } = useOrders()
   const navigate = useNavigate()
 
   const p = progress[order.id] ?? { processed: 0, manual_review: 0, total: order.student_count }
@@ -351,10 +391,9 @@ function LivePipeline({ order }: { order: any }) {
   const [entries,     setEntries]     = useState<StreamEntry[]>([])
   const [loadingEntries, setLoadingEntries] = useState(true)
   const [filter,      setFilter]      = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | StreamEntry['status']>('all')
   const [view, setView] = useState<ViewMode>('list')
   const [paused,      setPaused]      = useState(false)
-  const [resolvedIds, setResolvedIds] = useState<Set<number>>(new Set())
-  const [abortLoading, setAbortLoading] = useState(false)
 
   // Track last-fetched count to only show newly arrived entries at top
   const lastFetchedCount = useRef(0)
@@ -368,7 +407,7 @@ function LivePipeline({ order }: { order: any }) {
       const mapped = students.map((s, i) => studentToEntry(s, i))
       // Most recently updated first — MANUAL_REVIEW and PROCESSED bubble up
       mapped.sort((a, b) => {
-        const rank = { 'needs-review': 0, 'processing': 1, 'matched': 2 }
+        const rank = { 'needs-review': 0, error: 1, processing: 2, matched: 3 }
         return rank[a.status] - rank[b.status]
       })
       setEntries(mapped)
@@ -399,322 +438,128 @@ function LivePipeline({ order }: { order: any }) {
     }
   }, [order.id, order.status])
 
-  const handleAbort = async () => {
-    if (!window.confirm('Abort processing for this order? This cannot be undone.')) return
-    setAbortLoading(true)
-    try {
-      // There is no dedicated abort endpoint — we use complete which transitions
-      // the order status. As a fallback, just navigate away.
-      await api.post(`/orders/${order.id}/complete/`)
-      updateStatus(order.id, 'COMPLETED')
-      navigate('/operator/dashboard')
-    } catch {
-      // If complete fails, still give the user a way out
-      navigate('/operator/dashboard')
-    } finally {
-      setAbortLoading(false)
-    }
-  }
-
   // Active stage: real WebSocket event takes priority, heuristic as fallback
   const activeKey = (currentStage[order.id] as StageKey) ?? deriveActiveStage(p.processed, p.total, order.status)
 
-  const needsReviewCount = entries.filter(
-    e => e.status === 'needs-review' && !resolvedIds.has(e.id),
-  ).length
+  const needsReviewCount = entries.filter(e => e.status === 'needs-review').length
+  const errorCount = entries.filter(e => e.status === 'error').length
+  const matchedCount = entries.filter(e => e.status === 'matched').length
+  const processingCount = entries.filter(e => e.status === 'processing').length
+  const totalPhotos = p.total || entries.length
+  const processedPhotos = p.processed || matchedCount
+  const progressPct = totalPhotos > 0 ? Math.min(100, Math.round((processedPhotos / totalPhotos) * 100)) : 0
+
+  const openManualReview = () => {
+    navigate('/operator/manual-review', { state: { orderId: order.id } })
+  }
 
   // Filtered entries for stream table
   const visible = entries.filter(e =>
-    !filter ||
-    e.file.toLowerCase().includes(filter) ||
-    (e.studentName ?? '').toLowerCase().includes(filter) ||
-    (e.failReason ?? '').toLowerCase().includes(filter),
+    (statusFilter === 'all' || e.status === statusFilter) && (
+      !filter ||
+      e.file.toLowerCase().includes(filter) ||
+      e.subjectId.toLowerCase().includes(filter) ||
+      (e.studentName ?? '').toLowerCase().includes(filter) ||
+      (e.failReason ?? '').toLowerCase().includes(filter)
+    ),
   )
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      {/* Stage flow */}
+    <div className="flex h-full flex-col overflow-hidden bg-[#f7f4ff]">
       <StageFlow activeKey={activeKey} />
 
-      {/* Main content */}
-      <div className="flex flex-1 gap-5 p-5 overflow-hidden">
-
-        {/* ── Stream table ── */}
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col overflow-hidden">
-
-          {/* Table toolbar */}
-          <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 flex-shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:flex-row sm:p-4">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-purple-100 bg-white shadow-sm">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-purple-100 px-3 py-2.5 sm:px-4">
             <div className="flex items-center gap-2">
-              <RefreshCw
-                size={13}
-                className={cn('text-blue-500', order.status === 'PROCESSING' && !paused && 'animate-spin')}
-                style={{ animationDuration: '3s' }}
-              />
-              <span className="text-sm font-semibold text-gray-800">Real-Time Stream</span>
-              {order.status === 'PROCESSING' && !paused && (
-                <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full ml-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  LIVE
-                </span>
-              )}
-              {paused && (
-                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full ml-1 uppercase">
-                  Paused
-                </span>
-              )}
+              <RefreshCw size={13} className={cn('text-purple-600', order.status === 'PROCESSING' && !paused && 'animate-spin')} style={{ animationDuration: '3s' }} />
+              <h2 className="text-xs font-semibold text-slate-800">Real-Time Stream</h2>
+              {order.status === 'PROCESSING' && !paused && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">● LIVE</span>}
+              {paused && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500">POLLING PAUSED</span>}
             </div>
-            <div className="flex items-center gap-2">
-              <ViewModeToggle value={view} onChange={setView} />
-              <div className="relative">
-                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input
-                  value={filter}
-                  onChange={e => setFilter(e.target.value.toLowerCase())}
-                  placeholder="Filter stream…"
-                  className="pl-7 pr-3 py-1.5 text-[12px] bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 w-40 placeholder:text-gray-400"
-                />
-              </div>
-              <button className="w-7 h-7 flex items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:bg-gray-100 transition-colors">
-                <Filter size={12} />
-              </button>
+            <div className="flex items-center gap-1.5">
+              <label className="relative">
+                <Search size={11} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input value={filter} onChange={e => setFilter(e.target.value.toLowerCase())} placeholder="Search file name or subject ID" className="w-40 rounded-md border border-purple-100 bg-white py-1.5 pl-7 pr-2 text-[9px] outline-none placeholder:text-slate-400 focus:border-purple-300 sm:w-52" />
+              </label>
+              <ViewModeToggle value={view} onChange={setView} variant="purple" />
             </div>
           </div>
 
-          {/* Column headers */}
-          {view === 'list' && <div className="grid px-5 py-2 border-b border-gray-50 bg-gray-50/50 flex-shrink-0"
-            style={{ gridTemplateColumns: '56px 1fr 1fr 148px 120px 80px' }}>
-            {['PREVIEW', 'FILE / ID', 'STUDENT NAME', 'CONFIDENCE', 'STATUS', 'ACTION'].map(h => (
-              <span key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</span>
-            ))}
+          <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-purple-50 px-3 py-2 sm:px-4">
+            {[
+              { label: 'All', count: entries.length, key: 'all' as const, style: 'bg-purple-600 text-white' },
+              { label: 'Needs review', count: needsReviewCount, key: 'needs-review' as const, style: 'border border-amber-200 bg-amber-50 text-amber-800' },
+              { label: 'Errors', count: errorCount, key: 'error' as const, style: 'border border-red-200 bg-red-50 text-red-700' },
+              { label: 'Processing', count: processingCount, key: 'processing' as const, style: 'border border-purple-100 bg-purple-50 text-purple-700' },
+              { label: 'Matched', count: matchedCount, key: 'matched' as const, style: 'border border-emerald-200 bg-emerald-50 text-emerald-700' },
+            ].map(({ label, count, key, style }) => <button key={label} type="button" onClick={() => setStatusFilter(key)} className={cn('whitespace-nowrap rounded-full px-2.5 py-1 text-[8px] font-semibold', style, statusFilter === key && key !== 'all' && 'ring-2 ring-purple-200')}>{label} {count.toLocaleString()}</button>)}
+          </div>
+
+          {view === 'list' && <div className="hidden shrink-0 grid-cols-[34px_minmax(110px,1.1fr)_minmax(90px,1fr)_minmax(95px,1fr)_minmax(90px,1fr)_56px] gap-2 bg-[#eee8fa] px-3 py-2 text-[8px] font-bold uppercase tracking-wide text-purple-800 sm:grid sm:px-4">
+            {['', 'Photo file', 'Subject', 'Match confidence', 'Status', 'Action'].map((heading, index) => <span key={`${heading}-${index}`}>{heading}</span>)}
           </div>}
 
-          {/* Rows */}
-          <div className={cn('flex-1 overflow-y-auto', view === 'list' ? 'divide-y divide-gray-50' : 'grid content-start grid-cols-1 gap-3 p-3 xl:grid-cols-2')}>
-            {loadingEntries && (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 size={20} className="text-blue-400 animate-spin" />
-              </div>
-            )}
-            {!loadingEntries && visible.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-16 gap-2 text-center">
-                <p className="text-sm text-gray-400">No records match the filter.</p>
-              </div>
-            )}
+          <div className={cn('min-h-0 flex-1 overflow-y-auto', view === 'list' ? 'divide-y divide-purple-50' : 'grid content-start grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 xl:grid-cols-3')}>
+            {loadingEntries && <div className="flex items-center justify-center py-16"><Loader2 size={20} className="animate-spin text-purple-500" /></div>}
+            {!loadingEntries && visible.length === 0 && <div className="col-span-full flex items-center justify-center py-14 text-xs text-slate-400">No photos match the search.</div>}
             {!loadingEntries && visible.map(entry => {
-              const isResolved = resolvedIds.has(entry.id)
-              const displayStatus = isResolved ? 'matched' : entry.status
-
-              return (
-                <div
-                  key={entry.id}
-                  className={cn(
-                    'grid px-5 py-3 items-center transition-colors',
-                    view === 'grid' && 'gap-3 rounded-xl border border-purple-100',
-                    displayStatus === 'needs-review' ? 'bg-red-50/40 hover:bg-red-50/60' : 'hover:bg-gray-50/60',
-                  )}
-                  style={{ gridTemplateColumns: view === 'list' ? '56px 1fr 1fr 148px 120px 80px' : 'minmax(0, 1fr) minmax(0, 1fr)' }}
-                >
-                  {/* Thumbnail */}
-                  <div
-                    className="w-9 h-9 rounded-lg overflow-hidden flex-shrink-0 flex items-end justify-center"
-                    style={{
-                      background: entry.photoUrl
-                        ? undefined
-                        : `linear-gradient(135deg, hsl(${entry.hue},45%,75%), hsl(${entry.hue},55%,60%))`,
-                    }}
-                  >
-                    {entry.photoUrl ? (
-                      <img
-                        src={entry.photoUrl}
-                        alt={entry.studentName ?? 'student'}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <svg viewBox="0 0 40 50" width="70%" fill="white" opacity="0.5">
-                        <circle cx="20" cy="14" r="10" />
-                        <ellipse cx="20" cy="42" rx="16" ry="14" />
-                      </svg>
-                    )}
-                  </div>
-
-                  {/* File / ID */}
-                  <div className="pr-3 min-w-0">
-                    <p className="text-[12px] text-gray-600 truncate">{entry.file}</p>
-                    {entry.failReason && (
-                      <p className="text-[10px] text-red-400 mt-0.5 truncate">{entry.failReason.replace(/_/g, ' ')}</p>
-                    )}
-                  </div>
-
-                  {/* Student name */}
-                  <span className="text-[12px] font-medium text-gray-800 truncate pr-3">
-                    {entry.studentName ?? (
-                      <span className="text-gray-400 italic">Matching student…</span>
-                    )}
-                  </span>
-
-                  {/* Confidence */}
-                  <div>
-                    {entry.status === 'processing' ? (
-                      <div className="w-24 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-blue-300 rounded-full animate-pulse w-1/3" />
-                      </div>
-                    ) : (
-                      <ConfidenceBar pct={entry.confidence} />
-                    )}
-                  </div>
-
-                  {/* Status */}
-                  <StatusBadge status={displayStatus} />
-
-                  {/* Action */}
-                  <div>
-                    {displayStatus === 'needs-review' && (
-                      <button
-                        onClick={() => setResolvedIds(prev => new Set([...prev, entry.id]))}
-                        className="text-[11px] font-bold text-white bg-red-500 hover:bg-red-600 px-2.5 py-1 rounded-lg transition-colors"
-                      >
-                        Resolve
-                      </button>
-                    )}
-                  </div>
+              const displayStatus = entry.status
+              const matchLabel = displayStatus === 'matched' ? 'Matched by QR' : displayStatus === 'processing' ? 'Still processing' : '—'
+              return <article key={entry.id} className={cn(
+                view === 'list'
+                  ? 'grid grid-cols-[34px_minmax(110px,1.1fr)_minmax(90px,1fr)_minmax(95px,1fr)_minmax(90px,1fr)_56px] items-center gap-2 px-3 py-2 sm:px-4'
+                  : 'rounded-lg border p-3 shadow-sm',
+                displayStatus === 'error' ? 'border-red-100 bg-red-50/60' : displayStatus === 'needs-review' ? 'border-amber-100 bg-amber-50/40' : 'border-purple-100 bg-white hover:bg-purple-50/30',
+              )}>
+                <div className={cn('flex h-8 w-7 shrink-0 items-end justify-center overflow-hidden rounded-md', view === 'grid' && 'mb-2')} style={{ background: entry.photoUrl ? undefined : `linear-gradient(135deg, hsl(${entry.hue},45%,75%), hsl(${entry.hue},55%,60%))` }}>
+                  {entry.photoUrl ? <img src={entry.photoUrl} alt={entry.studentName ?? 'Subject photo'} className="h-full w-full object-cover" /> : <svg viewBox="0 0 40 50" width="70%" fill="white" opacity="0.5"><circle cx="20" cy="14" r="10" /><ellipse cx="20" cy="42" rx="16" ry="14" /></svg>}
                 </div>
-              )
+                <div className="min-w-0">
+                  <p className="truncate text-[9px] font-semibold text-slate-700">{entry.file}</p>
+                  {entry.failReason && <p className="truncate text-[8px] text-red-600">{entry.failReason.replace(/_/g, ' ')}</p>}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-[9px] font-medium text-slate-800">{entry.studentName ?? 'Not matched'}</p>
+                  <p className="truncate text-[8px] text-slate-400">{entry.subjectId || 'No subject linked'}</p>
+                </div>
+                <div className="min-w-0">
+                  {displayStatus === 'matched' ? <><ConfidenceBar pct={entry.confidence} /><p className="mt-0.5 text-[7px] text-slate-400">{matchLabel}</p></> : displayStatus === 'processing' ? <><div className="h-1.5 w-16 overflow-hidden rounded-full bg-purple-100"><div className="h-full w-1/3 animate-pulse rounded-full bg-purple-400" /></div><p className="mt-0.5 text-[7px] text-slate-400">{matchLabel}</p></> : <span className="text-[8px] text-slate-400">—</span>}
+                </div>
+                <div className="min-w-0"><StatusBadge status={displayStatus} /></div>
+                <div className="flex justify-end">
+                  {(displayStatus === 'needs-review' || displayStatus === 'error') && <button type="button" onClick={openManualReview} className="rounded-md border border-purple-200 bg-white px-2 py-1 text-[8px] font-semibold text-purple-700 hover:bg-purple-50">Review</button>}
+                </div>
+              </article>
             })}
           </div>
-        </div>
+          <footer className="shrink-0 border-t border-purple-100 px-3 py-2 text-[8px] text-slate-500 sm:px-4">Showing {visible.length.toLocaleString()} of {totalPhotos.toLocaleString()} photos</footer>
+        </section>
 
-        {/* ── Metrics panel ── */}
-        <div className="w-52 flex-shrink-0 flex flex-col gap-3">
-
-          {/* Metrics card */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex-1">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
-                Pipeline Metrics
-              </h3>
-              <span className="flex items-center gap-1 text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full uppercase">
-                <span className="w-1 h-1 rounded-full bg-emerald-500 animate-pulse" />
-                Live
-              </span>
-            </div>
-
-            {/* Processed / Remaining */}
-            <div className="grid grid-cols-2 gap-2 mb-4">
-              <div className="bg-gray-50 rounded-xl p-3 text-center">
-                <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">
-                  Processed
-                </div>
-                <div className="text-xl font-bold text-gray-900 tabular-nums">
-                  {p.processed.toLocaleString()}
-                </div>
-              </div>
-              <div className="bg-blue-50 rounded-xl p-3 text-center">
-                <div className="text-[10px] font-semibold text-blue-400 uppercase tracking-wide mb-1">
-                  Remaining
-                </div>
-                <div className="text-xl font-bold text-blue-700 tabular-nums">
-                  {Math.max(0, p.total - p.processed).toLocaleString()}
-                </div>
-              </div>
-            </div>
-
-            {/* Stats */}
-            <div className="space-y-3">
+        <aside className="flex w-full shrink-0 flex-col gap-2.5 sm:w-52">
+          <section className="rounded-xl border border-purple-100 bg-white p-3 shadow-sm">
+            <div className="mb-2 flex items-center justify-between"><h3 className="text-[10px] font-bold text-slate-700">Progress</h3><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[8px] font-bold text-emerald-700">● LIVE</span></div>
+            <p className="text-lg font-bold leading-tight text-slate-900">{processedPhotos.toLocaleString()} <span className="text-[10px] font-medium text-slate-400">of {totalPhotos.toLocaleString()} done</span></p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-purple-100"><div className="h-full rounded-full bg-purple-600 transition-all" style={{ width: `${progressPct}%` }} /></div>
+            <p className="mt-1 text-[8px] text-slate-500">{progressPct}% · about {Math.max(0, totalPhotos - processedPhotos).toLocaleString()} remaining</p>
+            <div className="mt-3 space-y-2 border-t border-purple-50 pt-2.5">
               {[
-                {
-                  icon: CheckCircle2,
-                  label: 'Matched',
-                  value: entries.filter(e => e.status === 'matched').length,
-                  color: 'text-emerald-600',
-                  iconColor: 'text-emerald-500',
-                },
-                {
-                  icon: AlertTriangle,
-                  label: 'Needs Review',
-                  value: needsReviewCount,
-                  color: 'text-amber-600',
-                  iconColor: 'text-amber-500',
-                },
-                {
-                  icon: Loader2,
-                  label: 'Processing',
-                  value: entries.filter(e => e.status === 'processing').length,
-                  color: 'text-blue-600',
-                  iconColor: 'text-blue-500',
-                },
-              ].map(({ icon: Icon, label, value, color, iconColor }) => (
-                <div key={label} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Icon size={13} className={iconColor} />
-                    <span className="text-[11px] text-gray-500">{label}</span>
-                  </div>
-                  <span className={cn('text-[13px] font-bold', color)}>{value}</span>
-                </div>
-              ))}
+                { label: 'Matched', value: matchedCount, color: 'text-emerald-600', icon: CheckCircle2 },
+                { label: 'Needs review', value: needsReviewCount, color: 'text-amber-600', icon: AlertTriangle },
+                { label: 'Errors', value: errorCount, color: 'text-red-600', icon: XCircle },
+                { label: 'Still processing', value: processingCount, color: 'text-purple-600', icon: Loader2 },
+              ].map(({ label, value, color, icon: Icon }) => <div key={label} className="flex items-center justify-between text-[9px]"><span className={cn('flex items-center gap-1.5', color)}><Icon size={10} />{label}</span><strong className={cn('tabular-nums', color)}>{value.toLocaleString()}</strong></div>)}
             </div>
+          </section>
 
-            {/* Compute core visualiser */}
-            <div className="mt-4 bg-gray-900 rounded-xl p-3">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={cn(
-                  'w-1.5 h-1.5 rounded-full',
-                  order.status === 'PROCESSING' && !paused
-                    ? 'bg-emerald-400 animate-pulse'
-                    : 'bg-gray-500',
-                )} />
-                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">
-                  Compute Core
-                </span>
-              </div>
-              <div className="text-[13px] font-bold text-white">
-                {order.status === 'PROCESSING' ? 'Operational' : 'Idle'}
-              </div>
-              <div className="mt-2 flex gap-1 items-end h-[18px]">
-                {[0.7, 0.9, 0.5, 0.8, 0.6, 0.95, 0.75, 0.85].map((h, i) => (
-                  <div
-                    key={i}
-                    className={cn(
-                      'flex-1 rounded-sm transition-all',
-                      order.status === 'PROCESSING' && !paused ? 'bg-blue-500' : 'bg-gray-700',
-                    )}
-                    style={{ height: `${h * 18}px`, opacity: 0.6 + h * 0.4 }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
+          <section className="rounded-xl border border-purple-100 bg-white p-3 shadow-sm">
+            <div className="flex items-center justify-between"><h3 className="text-[10px] font-bold text-slate-700">Processing</h3><span className={cn('rounded-full px-2 py-0.5 text-[8px] font-semibold', order.status === 'PROCESSING' && !paused ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-500')}>{order.status === 'PROCESSING' && !paused ? 'Running' : paused ? 'Paused' : order.status}</span></div>
+            <p className="mt-1 text-[8px] text-slate-500">{order.status === 'PROCESSING' && !paused ? 'Processing photos and matching subjects.' : paused ? 'Periodic polling is paused.' : 'Pipeline is currently idle.'}</p>
+            {order.status === 'PROCESSING' && <button type="button" onClick={() => setPaused(p => !p)} className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-purple-100 py-1.5 text-[8px] font-semibold text-slate-600 hover:bg-purple-50">{paused ? <><RefreshCw size={10} /> Resume polling</> : <><Pause size={10} /> Pause polling</>}</button>}
+          </section>
 
-          {/* Controls */}
-          <div className="space-y-2">
-            {order.status === 'PROCESSING' && (
-              <button
-                onClick={() => setPaused(p => !p)}
-                className={cn(
-                  'w-full flex items-center justify-center gap-2 text-sm font-semibold py-2.5 rounded-xl border transition-all',
-                  paused
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-sm shadow-blue-200'
-                    : 'bg-white hover:bg-gray-50 text-gray-700 border-gray-200',
-                )}
-              >
-                {paused
-                  ? <><RefreshCw size={14} /> Resume</>
-                  : <><Pause size={14} /> Pause Updates</>
-                }
-              </button>
-            )}
-            <button
-              onClick={handleAbort}
-              disabled={abortLoading}
-              className="w-full flex items-center justify-center gap-2 text-sm font-semibold text-red-600 py-2.5 rounded-xl border border-red-200 hover:bg-red-50 disabled:opacity-50 transition-colors"
-            >
-              {abortLoading
-                ? <Loader2 size={14} className="animate-spin" />
-                : <XCircle size={14} />
-              }
-              {abortLoading ? 'Aborting…' : 'Back to Dashboard'}
-            </button>
-          </div>
-        </div>
+          <button type="button" onClick={() => navigate('/operator/dashboard')} className="flex items-center justify-center gap-1.5 rounded-lg border border-purple-100 bg-white py-2 text-[9px] font-semibold text-slate-600 shadow-sm hover:bg-purple-50"><ChevronLeft size={12} />Back to Dashboard</button>
+        </aside>
       </div>
     </div>
   )
@@ -723,65 +568,30 @@ function LivePipeline({ order }: { order: any }) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function PipelinePage() {
-  const { progress } = useOrders()
   const { selectedOrder: selected, setSelectedOrder: setSelected } = useOrderSelection()
-
-  const p = selected ? (progress[selected.id] ?? { processed: 0, manual_review: 0, total: selected.student_count }) : null
-  const pct = p && p.total > 0 ? Math.round((p.processed / p.total) * 100) : 0
 
   return (
     <div className="flex flex-col h-[calc(100vh-60px)]">
 
       {/* Header */}
       <header className="bg-white border-b border-gray-100 shadow-sm flex-shrink-0">
-        <div className="flex items-center justify-between px-8 py-3">
-
-          {/* Left: title + back button */}
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             {selected && (
               <button
                 onClick={() => setSelected(null)}
-                className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 transition-colors"
+                aria-label="Back to pipeline selection"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-purple-100 text-slate-500 transition-colors hover:bg-purple-50 hover:text-purple-700"
               >
                 <ChevronLeft size={15} />
               </button>
             )}
-            <h1 className="text-[15px] font-semibold text-gray-900">
-              Processing Pipeline{selected ? ` — ${selected.batch_name}` : ''}
-            </h1>
-            {selected && (
-              <span className="text-[11px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                {selected.school_name}
-              </span>
-            )}
-          </div>
-
-          {/* Centre: overall progress (only when an order is selected) */}
-          {selected && (
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-gray-400 font-medium uppercase tracking-wide">
-                  Overall Progress
-                </span>
-                <div className="w-32 h-2 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-500 rounded-full transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <span className="text-[12px] font-bold text-blue-600 tabular-nums">{pct}%</span>
-              </div>
-              {selected.status === 'PROCESSING' && (
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                  <Wifi size={12} />
-                  Live · WebSocket
-                </div>
-              )}
+            <div className="min-w-0">
+              <h1 className="truncate text-[13px] font-semibold text-slate-900">Processing Pipeline{selected ? ` · #${selected.id}` : ''}</h1>
+              {selected && <p className="truncate text-[9px] text-slate-500">{selected.school_name ?? selected.institution__name} · {selected.batch_name}</p>}
             </div>
-          )}
-
-          {/* Right spacer */}
-          <div className="w-48" />
+          </div>
+          {selected?.status === 'PROCESSING' && <div className="flex shrink-0 items-center gap-1.5 text-[9px] font-medium text-emerald-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />Live · updates on its own</div>}
         </div>
       </header>
 

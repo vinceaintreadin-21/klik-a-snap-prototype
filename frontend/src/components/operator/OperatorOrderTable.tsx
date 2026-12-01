@@ -24,10 +24,11 @@ interface Props<T extends OrderSummary> {
   renderDetail?: (order: T) => ReactNode
   headerClassName?: string
   statusClassName?: (order: T) => string
+  renderStatus?: (order: T) => string
 }
 
 export default function OperatorOrderTable<T extends OrderSummary>({
-  orders, onSelect, actionLabel, isActionDisabled, renderDetail, headerClassName, statusClassName,
+  orders, onSelect, actionLabel, isActionDisabled, renderDetail, headerClassName, statusClassName, renderStatus,
 }: Props<T>) {
   return (
     <div className="overflow-x-auto rounded-xl border border-purple-100 bg-white">
@@ -59,7 +60,7 @@ export default function OperatorOrderTable<T extends OrderSummary>({
                   'rounded-md px-2 py-1 text-xs font-semibold uppercase',
                   statusClassName?.(order) ?? 'bg-purple-50 text-purple-800',
                 )}>
-                  {(order.stage ?? order.status ?? 'Pending').replaceAll('_', ' ')}
+                  {(renderStatus?.(order) ?? (order.stage ?? order.status ?? 'Pending')).replaceAll('_', ' ')}
                 </span>
               </td>
               <td className="px-4 py-4 tabular-nums">{(order.student_count ?? 0).toLocaleString()}</td>

@@ -107,7 +107,15 @@ def manual_crop_photo(request, order_id, subject_id):
         subject.processed_photo_back = outputs.get('BACK')
         subject.photo_status = Subject.PhotoStatus.PROCESSED
         subject.fail_reason  = ''
-        subject.save()
+        subject.is_approved = False
+        subject.operator_reviewed_at = None
+        subject.save(update_fields=[
+            'processed_photo', 'processed_photo_back', 'photo_status', 'fail_reason',
+            'is_approved', 'operator_reviewed_at', 'updated_at',
+        ])
+        if subject.order.submitted_for_client_at:
+            subject.order.submitted_for_client_at = None
+            subject.order.save(update_fields=['submitted_for_client_at', 'updated_at'])
 
         processed_photo_url = (
             subject.processed_photo
@@ -130,6 +138,8 @@ def process_single_photo(image_path, order_id):
         started_at=timezone.now(),
         outcome=ProcessingAttempt.Outcome.ERROR,
         fail_reason="unexpected_error",
+        source_photo_url=image_path,
+        stage="reading_photo",
         qr_detected=False,
         record_matched=False,
     )
@@ -152,7 +162,9 @@ def process_single_photo(image_path, order_id):
             subject.save(update_fields=["photo_status", "fail_reason"])
             attempt.fail_reason = "error"
             return subject, "manual_review"
-        raise
+        attempt.fail_reason = "error"
+        attempt.outcome = ProcessingAttempt.Outcome.MANUAL_REVIEW
+        return None, "manual_review"
     finally:
         attempt.elapsed_ms = round((perf_counter() - started) * 1000)
         attempt.finished_at = timezone.now()
@@ -207,6 +219,7 @@ def _process_single_photo(image_path, order_id, attempt):
         img       = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
     except Exception as e:
         print(f"ERROR: Image download or decode crashed: {e}")
+        attempt.fail_reason = 'error'
         subject = Subject.objects.filter(order_id=order_id, student_id=possible_sub_id).first()
         if subject:
             if not subject.original_photo_url:
@@ -218,6 +231,8 @@ def _process_single_photo(image_path, order_id, attempt):
         return None, 'manual_review'
 
     if img is None:
+        attempt.fail_reason = 'error'
+        attempt.source_photo_corrupt = True
         subject = Subject.objects.filter(order_id=order_id, student_id=possible_sub_id).first()
         if subject:
             if not subject.original_photo_url:
@@ -231,10 +246,13 @@ def _process_single_photo(image_path, order_id, attempt):
     # --- Step 1: QR Detection ---
     data = _read_photo_qr(img)
     attempt.qr_detected = bool(data)
+    attempt.decoded_qr_data = data[:500]
+    attempt.stage = 'reading_qr'
     print(f"DEBUG: QR data detected: '{data}'")
 
     if not data:
         print(f"DEBUG: No QR code found in photo {filename}.")
+        attempt.fail_reason = 'no_qr'
         subject = Subject.objects.filter(order_id=order_id, student_id=possible_sub_id).first()
         if subject:
             if not subject.original_photo_url:
@@ -246,11 +264,13 @@ def _process_single_photo(image_path, order_id, attempt):
         return None, 'manual_review'
 
     # --- Step 2: Match to DB ---
+    attempt.stage = 'matching_subject'
     broadcast_stage(order_id, "match-subject")
     try:
         subject = Subject.objects.get(qr_code_data=data, order_id=order_id)
     except Subject.DoesNotExist:
         print(f"DEBUG: No subject found with qr_code_data='{data}' in order {order_id}")
+        attempt.fail_reason = 'qr_not_found'
         subject = Subject.objects.filter(order_id=order_id, student_id=possible_sub_id).first()
         if subject:
             if not subject.original_photo_url:
@@ -269,6 +289,7 @@ def _process_single_photo(image_path, order_id, attempt):
     attempt.record_matched = True
 
     # --- Step 3: Crop face ---
+    attempt.stage = 'detecting_face'
     cropped_path, face_found, detector, confidence = _crop_face(order_id, img, image_path)
     attempt.detector = detector 
     attempt.face_confidence = confidence
@@ -280,6 +301,7 @@ def _process_single_photo(image_path, order_id, attempt):
         return subject, 'manual_review'
 
     # --- Step 4: Layout check ---
+    attempt.stage = 'checking_layout'
     broadcast_stage(order_id, "confidence")
     try:
         layouts = subject.order.layouts.all()
@@ -295,6 +317,7 @@ def _process_single_photo(image_path, order_id, attempt):
         return subject, 'manual_review'
 
     # --- Step 5: Render ID cards (front + back) ---
+    attempt.stage = 'rendering_id'
     broadcast_stage(order_id, "generate-id")
     try:
         outputs = {}
@@ -445,46 +468,148 @@ def _render_id_card(cropped_path_or_bytes, subject, layout, *, background_bytes=
         face = face.resize((layout.photo_width, layout.photo_height))
         card.paste(face, (layout.photo_x, layout.photo_y), face)
 
-    def _get_font(size=24):
-        for path in [
-            'arial.ttf',
-            '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-            '/System/Library/Fonts/Helvetica.ttc',
-        ]:
+    def _get_font(size=24, family='Inter', bold=False, italic=False):
+        family_key = ''.join(char for char in str(family).lower() if char.isalnum())
+        style = 'bi' if bold and italic else 'b' if bold else 'i' if italic else ''
+        font_candidates = {
+            'inter': {
+                '': ['Inter-Regular.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'],
+                'b': ['Inter-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'],
+                'i': ['Inter-Italic.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf'],
+                'bi': ['Inter-BoldItalic.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf'],
+            },
+            'arial': {
+                '': ['Arial.ttf', '/usr/share/fonts/truetype/msttcorefonts/Arial.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf'],
+                'b': ['Arial_Bold.ttf', '/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf'],
+                'i': ['Arial_Italic.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSans-Italic.ttf'],
+                'bi': ['Arial_Bold_Italic.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSans-BoldItalic.ttf'],
+            },
+            'roboto': {
+                '': ['Roboto-Regular.ttf', '/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf'],
+                'b': ['Roboto-Bold.ttf', '/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Bold.ttf'],
+                'i': ['Roboto-Italic.ttf', '/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Italic.ttf'],
+                'bi': ['Roboto-BoldItalic.ttf', '/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-BoldItalic.ttf'],
+            },
+            'georgia': {
+                '': ['Georgia.ttf', '/usr/share/fonts/truetype/msttcorefonts/Georgia.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf'],
+                'b': ['Georgia_Bold.ttf', '/usr/share/fonts/truetype/msttcorefonts/Georgia_Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'],
+                'i': ['Georgia_Italic.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf'],
+                'bi': ['Georgia_Bold_Italic.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-BoldItalic.ttf'],
+            },
+            'timesnewroman': {
+                '': ['Times_New_Roman.ttf', '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf'],
+                'b': ['Times_New_Roman_Bold.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf'],
+                'i': ['Times_New_Roman_Italic.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSerif-Italic.ttf'],
+                'bi': ['Times_New_Roman_Bold_Italic.ttf', '/usr/share/fonts/truetype/liberation2/LiberationSerif-BoldItalic.ttf'],
+            },
+            'couriernew': {
+                '': ['Courier_New.ttf', '/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf'],
+                'b': ['Courier_New_Bold.ttf', '/usr/share/fonts/truetype/liberation2/LiberationMono-Bold.ttf'],
+                'i': ['Courier_New_Italic.ttf', '/usr/share/fonts/truetype/liberation2/LiberationMono-Italic.ttf'],
+                'bi': ['Courier_New_Bold_Italic.ttf', '/usr/share/fonts/truetype/liberation2/LiberationMono-BoldItalic.ttf'],
+            },
+        }
+        candidates = font_candidates.get(family_key, font_candidates['inter']).get(style, [])
+        for path in candidates:
             try:
                 return ImageFont.truetype(path, size)
-            except Exception:
+            except (OSError, ValueError):
                 continue
         return ImageFont.load_default()
 
     def place_text(field_key, text):
         if field_key not in cfg:
             return
-        f     = cfg[field_key]
-        font  = _get_font(f.get('font_size', 24))
+        f = cfg[field_key]
+        x, y = int(f.get('x', 0)), int(f.get('y', 0))
+        box_width = max(1, int(f.get('width', card.width - x)))
+        box_height = max(1, int(f.get('height', f.get('font_size', 24) * 2)))
+        font_size = max(1, int(f.get('font_size', 24)))
+        font = _get_font(
+            font_size,
+            f.get('font_family', 'Inter'),
+            bool(f.get('bold', False)),
+            bool(f.get('italic', False)),
+        )
         color = f.get('color', '#000000')
-        x, y  = f['x'], f['y']
+        try:
+            rgba = Image.new('RGBA', (1, 1), color).getpixel((0, 0))
+        except (ValueError, TypeError):
+            rgba = (0, 0, 0, 255)
+        opacity = max(0.0, min(1.0, float(f.get('opacity', 1))))
+        fill = (*rgba[:3], round(rgba[3] * opacity))
+        align = f.get('text_align', f.get('align', 'left'))
+        letter_spacing = float(f.get('letter_spacing', 0))
+        line_height = max(0.5, min(3.0, float(f.get('line_height', 1.15))))
 
-        if f.get('text_anchor') == 'top_left':
-            left, top, _, _ = draw.textbbox((0, 0), text, font=font)
-            draw.text((x - left, y - top), text, fill=color, font=font)
-            return
+        def text_width(value):
+            if not value:
+                return 0
+            if not letter_spacing:
+                bounds = draw.textbbox((0, 0), value, font=font)
+                return bounds[2] - bounds[0]
+            return sum(draw.textlength(char, font=font) for char in value) + letter_spacing * max(0, len(value) - 1)
 
-        if f.get('align') == 'center':
-            bbox   = draw.textbbox((0, 0), text, font=font)
-            text_w = bbox[2] - bbox[0]
-            x      = x - text_w // 2
+        # Wrap to the field's configured box so long names do not spill into
+        # neighboring fields. Explicit newlines from imported values are kept.
+        lines = []
+        for paragraph in str(text).splitlines() or ['']:
+            words = paragraph.split(' ')
+            line = ''
+            for word in words:
+                candidate = word if not line else f'{line} {word}'
+                if line and text_width(candidate) > box_width:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = candidate
+            lines.append(line)
 
-        draw.text((x, y), text, fill=color, font=font)
+        layer = Image.new('RGBA', (card.width, card.height), (0, 0, 0, 0))
+        text_draw = ImageDraw.Draw(layer)
+        y_cursor = y
+        for line in lines:
+            width = text_width(line)
+            if align == 'center':
+                line_x = x + (box_width - width) / 2
+            elif align == 'right':
+                line_x = x + box_width - width
+            else:
+                line_x = x
+
+            if letter_spacing:
+                char_x = line_x
+                for char in line:
+                    text_draw.text((round(char_x), y_cursor), char, fill=fill, font=font)
+                    char_x += text_draw.textlength(char, font=font) + letter_spacing
+            else:
+                text_draw.text((round(line_x), y_cursor), line, fill=fill, font=font)
+
+            if f.get('underline'):
+                underline_y = y_cursor + font_size + 1
+                text_draw.line((line_x, underline_y, line_x + width, underline_y), fill=fill, width=max(1, font_size // 16))
+            y_cursor += round(font_size * line_height)
+            if y_cursor >= y + box_height:
+                break
+
+        # Clip glyphs to the field box, then composite at the card position.
+        mask = Image.new('L', card.size, 0)
+        ImageDraw.Draw(mask).rectangle(
+            (x, y, min(card.width - 1, x + box_width - 1), min(card.height - 1, y + box_height - 1)),
+            fill=255,
+        )
+        layer.putalpha(Image.composite(layer.getchannel('A'), Image.new('L', card.size, 0), mask))
+        card.alpha_composite(layer)
 
     if layout.show_full_name:
-        place_text('full_name', subject.full_name.upper())
+        place_text('full_name', subject.full_name)
 
     if layout.show_student_id:
         place_text('student_id', subject.student_id)
 
     if layout.show_grade_level:
-        place_text('grade_level', subject.grade_level)
+        grade_and_section = ' / '.join(value for value in (subject.grade_level, subject.section) if value)
+        place_text('grade_level', grade_and_section)
 
     if layout.show_school_name:
         place_text('school_name', order.school_name)
@@ -559,23 +684,105 @@ def _render_id_card(cropped_path_or_bytes, subject, layout, *, background_bytes=
         return f"final_ids/{subject.student_id}_id_{side_label}.png"
 
 
-def compose_print_sheet(order_id):
+def refresh_processed_layout_outputs(order_id, side, previous_layout):
+    """Re-render processed cards after a layout edit, preserving their photo crop.
+
+    The existing rendered card contains the exact portrait crop used previously.
+    Extracting it from the old photo box avoids rerunning face detection or
+    changing a manually adjusted crop just because text/layout styling changed.
     """
-    Build a print-ready sheet image for the order.
+    import threading
 
-    Layout matches the target format:
-      ┌──────────────────────────────────────────┐
-      │  [FRONT 1] [FRONT 2] [FRONT 3] [FRONT 4] [FRONT 5]  │
-      │  [BACK  1] [BACK  2] [BACK  3] [BACK  4] [BACK  5]  │  ← rotated 180°
-      │  ...repeats for remaining subjects...                 │
-      └──────────────────────────────────────────┘
+    def refresh():
+        try:
+            from api.models.id_layout import IDLayout
 
-    Each back card is rotated 180° so that when the sheet is flipped
-    over the front row, the back aligns with its matching front.
+            layout = IDLayout.objects.get(order_id=order_id, side=side)
+            source_field = 'processed_photo' if side == 'FRONT' else 'processed_photo_back'
+            target_field = source_field
+            photo_geometry = (
+                int(previous_layout.get('photo_x', 0)),
+                int(previous_layout.get('photo_y', 0)),
+                int(previous_layout.get('photo_width', 0)),
+                int(previous_layout.get('photo_height', 0)),
+            )
+            old_card_size = (
+                int(previous_layout.get('card_width', layout.card_width)),
+                int(previous_layout.get('card_height', layout.card_height)),
+            )
+            subjects = Subject.objects.filter(
+                order_id=order_id,
+                photo_status=Subject.PhotoStatus.PROCESSED,
+            ).select_related('order')
+            for subject in subjects.iterator():
+                old_output = getattr(subject, source_field)
+                portrait_bytes = None
+                try:
+                    if old_output and previous_layout.get('show_photo', True) and min(photo_geometry[2:]) > 0:
+                        if old_output.startswith(('http://', 'https://')):
+                            response = requests.get(old_output, timeout=20)
+                            response.raise_for_status()
+                            old_image = Image.open(BytesIO(response.content)).convert('RGBA')
+                        else:
+                            old_path = os.path.join(settings.MEDIA_ROOT, old_output.lstrip('/'))
+                            old_image = Image.open(old_path).convert('RGBA')
 
-    Saves one PNG per sheet page to media/print_sheets/ (dev) or
-    uploads to Cloudinary (prod) and returns a list of URLs/paths.
-    """
+                        old_image = old_image.resize(old_card_size)
+                        x, y, width, height = photo_geometry
+                        portrait = old_image.crop((x, y, x + width, y + height))
+                        portrait_buffer = BytesIO()
+                        portrait.save(portrait_buffer, format='PNG')
+                        portrait_bytes = portrait_buffer.getvalue()
+                    elif layout.show_photo:
+                        # Older layouts may have hidden the photo entirely. In
+                        # that case, recover it from the original upload.
+                        if not subject.original_photo_url:
+                            continue
+                        response = requests.get(subject.original_photo_url, timeout=20)
+                        response.raise_for_status()
+                        image_array = np.frombuffer(response.content, np.uint8)
+                        source_image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+                        if source_image is None:
+                            continue
+                        cropped, face_found, _, _ = _crop_face(
+                            order_id, source_image, subject.original_photo_url
+                        )
+                        if not cropped or not face_found:
+                            continue
+                        if isinstance(cropped, (bytes, bytearray)):
+                            portrait_bytes = bytes(cropped)
+                        else:
+                            with open(cropped, 'rb') as portrait_file:
+                                portrait_bytes = portrait_file.read()
+                    elif not old_output:
+                        continue
+
+                    rendered = _render_id_card(portrait_bytes, subject, layout)
+                    setattr(subject, target_field, rendered)
+                    subject.is_approved = False
+                    subject.operator_reviewed_at = None
+                    subject.client_revision_resolved_at = None
+                    subject.save(update_fields=[
+                        target_field,
+                        'is_approved',
+                        'operator_reviewed_at',
+                        'client_revision_resolved_at',
+                        'updated_at',
+                    ])
+                except Exception:
+                    logger.exception(
+                        'Could not refresh processed card for subject %s, order %s side %s',
+                        subject.id, order_id, side,
+                    )
+        except Exception:
+            logger.exception('Could not refresh processed cards for order %s side %s', order_id, side)
+
+    worker = threading.Thread(target=refresh, daemon=True)
+    worker.start()
+
+
+def _iter_print_sheet_images(order_id):
+    """Yield one image at a time, with up to five front/back cards per sheet."""
     order    = Order.objects.get(id=order_id)
     subjects = list(order.subjects.filter(
         photo_status=Subject.PhotoStatus.PROCESSED
@@ -591,8 +798,6 @@ def compose_print_sheet(order_id):
 
     card_w = sample_layout.card_width
     card_h = sample_layout.card_height
-
-    sheet_results = []
 
     # Process in chunks of CARDS_PER_ROW
     for chunk_start in range(0, len(subjects), CARDS_PER_ROW):
@@ -636,8 +841,13 @@ def compose_print_sheet(order_id):
                 back_y    = PAGE_MARGIN_PX + card_h + ROW_GAP_PX
                 sheet.paste(back_img, (x_offset, back_y))
 
-        # Save / upload sheet
-        page_num    = chunk_start // CARDS_PER_ROW + 1
+        yield sheet
+
+
+def compose_print_sheet(order_id):
+    """Save generated print-sheet PNGs and return their paths or URLs."""
+    sheet_results = []
+    for page_num, sheet in enumerate(_iter_print_sheet_images(order_id), start=1):
         sheet_label = f"order_{order_id}_sheet_{page_num}"
 
         if not settings.DEBUG:
@@ -664,7 +874,44 @@ def compose_print_sheet(order_id):
     return sheet_results
 
 
-def finalize_order_production(order_id, expected_status=None):
+def compose_print_sheet_pdf(order_id):
+    """Create a direct, multi-page PDF with five subjects per page."""
+    import tempfile
+
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    sheet_iterator = iter(_iter_print_sheet_images(order_id))
+    first_sheet = next(sheet_iterator, None)
+    if first_sheet is None:
+        return None
+
+    pdf_file = tempfile.TemporaryFile()
+    page_compression = canvas.Canvas(pdf_file, pageCompression=1)
+
+    def add_sheet(sheet):
+        jpeg_buffer = BytesIO()
+        sheet.convert("RGB").save(jpeg_buffer, format="JPEG", quality=95, optimize=True)
+        jpeg_buffer.seek(0)
+        width = sheet.width * 72 / 300
+        height = sheet.height * 72 / 300
+        page_compression.setPageSize((width, height))
+        page_compression.drawImage(ImageReader(jpeg_buffer), 0, 0, width=width, height=height)
+        page_compression.showPage()
+
+    try:
+        add_sheet(first_sheet)
+        for sheet in sheet_iterator:
+            add_sheet(sheet)
+        page_compression.save()
+        pdf_file.seek(0)
+        return pdf_file
+    except Exception:
+        pdf_file.close()
+        raise
+
+
+def finalize_order_production(order_id, expected_status=None, print_sheets_prepared=False):
     from django.db import transaction
     from django.db.models import Q
     from api.services.processing_service import broadcast_status
@@ -685,7 +932,7 @@ def finalize_order_production(order_id, expected_status=None):
                     subjects.exclude(photo_status=Subject.PhotoStatus.PROCESSED, is_approved=True).exists() or
                     subjects.filter(missing_output).exists()):
                 raise ValueError('Every subject must be processed, approved and have the required ID outputs before printing.')
-            if not compose_print_sheet(order_id):
+            if not print_sheets_prepared and not compose_print_sheet(order_id):
                 raise ValueError('No print sheets were generated. The order is still approved.')
             order.status = Order.Status.PRINTING
         elif order.status == Order.Status.PRINTING:

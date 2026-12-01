@@ -50,6 +50,7 @@ class Order(models.Model):
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     approval_notes = models.TextField(blank=True)
+    submitted_for_client_at = models.DateTimeField(null=True, blank=True)
 
     # Audit
     deadline = models.DateField(null=True, blank=True)

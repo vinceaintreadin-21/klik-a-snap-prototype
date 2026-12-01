@@ -13,7 +13,7 @@ import { useOrders } from '../../context/OrderContext'
 import api from '../../utils/api'
 import {
   CheckCircle2, ChevronRight, ChevronLeft, Users, Calendar,
-  Upload, Copy, X, FileImage, Filter, Info, Loader2, Search,
+  Upload, Copy, X, Info, Loader2, Search,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
@@ -25,7 +25,8 @@ interface UploadedFile {
   id: string
   name: string
   size: string
-  status: 'ok' | 'duplicate' | 'error'
+  status: 'ok' | 'duplicate' | 'error' | 'too_large'
+  reason?: string
   /** hue for the placeholder thumbnail gradient */
   hue: number
 }
@@ -77,8 +78,11 @@ function StepIndicator({ current }: { current: Step }) {
 // ── Photo thumbnail ───────────────────────────────────────────────────────────
 
 function PhotoThumb({ file, onRemove }: { file: UploadedFile; onRemove: (id: string) => void }) {
+  const statusLabel = file.status === 'ok' ? 'Uploaded'
+    : file.status === 'duplicate' ? 'Duplicate'
+      : file.status === 'too_large' ? 'Too large' : 'Upload failed'
   return (
-    <div className="group relative rounded-xl overflow-hidden border border-gray-100 bg-white shadow-sm hover:shadow-md transition-all">
+    <div className={cn('group relative overflow-hidden rounded-lg border bg-white transition-shadow hover:shadow-sm', file.status === 'ok' ? 'border-purple-100' : file.status === 'duplicate' ? 'border-amber-200' : 'border-red-200')}>
       {/* Colour placeholder */}
       <div
         className="w-full aspect-square"
@@ -96,11 +100,11 @@ function PhotoThumb({ file, onRemove }: { file: UploadedFile; onRemove: (id: str
       {/* Status badge */}
       <div className="absolute top-1.5 right-1.5">
         {file.status === 'ok' && (
-          <div className="w-5 h-5 bg-emerald-500 rounded-full flex items-center justify-center shadow">
+          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 shadow">
             <CheckCircle2 size={11} className="text-white" />
           </div>
         )}
-        {file.status === 'error' && (
+        {(file.status === 'error' || file.status === 'too_large') && (
           <div className="w-5 h-5 bg-red-500 rounded-full flex items-center justify-center shadow">
             <X size={10} className="text-white" strokeWidth={3} />
           </div>
@@ -115,20 +119,25 @@ function PhotoThumb({ file, onRemove }: { file: UploadedFile; onRemove: (id: str
       {/* Hover remove */}
       <button
         onClick={() => onRemove(file.id)}
-        className="absolute top-1.5 left-1.5 w-5 h-5 bg-black/50 rounded-full hidden group-hover:flex items-center justify-center"
+        aria-label={`Remove ${file.name}`}
+        className="absolute left-1.5 top-1.5 hidden h-5 w-5 items-center justify-center rounded-full bg-black/50 group-hover:flex"
       >
         <X size={9} className="text-white" />
       </button>
 
       {/* Label */}
-      <div className="p-2 border-t border-gray-100">
-        <p className="text-[10px] font-medium text-gray-700 truncate leading-none">{file.name}</p>
-        <p className={cn('text-[9px] mt-0.5 font-medium',
-          file.status === 'ok'        && 'text-gray-400',
-          file.status === 'error'     && 'text-red-500',
-          file.status === 'duplicate' && 'text-amber-500',
+      <div className="border-t border-purple-50 p-2">
+        <div className="flex items-center justify-between gap-1">
+          <p className="truncate text-[9px] font-medium leading-none text-slate-700">{file.name}</p>
+          <span className="shrink-0 text-[8px] text-slate-400">{file.size}</span>
+        </div>
+        <p className={cn('mt-1 text-[8px] font-semibold',
+          file.status === 'ok' && 'text-emerald-600',
+          file.status === 'error' && 'text-red-600',
+          file.status === 'too_large' && 'text-red-600',
+          file.status === 'duplicate' && 'text-amber-600',
         )}>
-          {file.status === 'ok' ? file.size : file.status}
+          {statusLabel}{file.reason ? ` · ${file.reason}` : ''}
         </p>
       </div>
     </div>
@@ -187,7 +196,7 @@ function Step1({
         </div>
       )}
 
-      {view === 'list' ? (
+      {filtered.length > 0 && view === 'list' ? (
         <div className="overflow-x-auto rounded-lg border border-purple-100 bg-white shadow-sm">
           <table className="w-full min-w-[760px] text-left text-[10px]">
             <thead className="bg-[#eee8fa] text-[9px] uppercase tracking-wide text-purple-800">
@@ -226,7 +235,7 @@ function Step1({
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : filtered.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((order) => {
             const total = order.student_count ?? 0
@@ -252,9 +261,9 @@ function Step1({
             </article>
           })}
         </div>
-      )}
+      ) : null}
 
-      <div className="mt-3 rounded-lg border border-purple-100 bg-white px-3 py-2 text-[9px] text-slate-500">Showing {filtered.length} of {orders.length} orders</div>
+      {filtered.length > 0 && <div className="mt-3 rounded-lg border border-purple-100 bg-white px-3 py-2 text-[9px] text-slate-500">Showing {filtered.length} of {orders.length} orders</div>}
     </div>
   )
 }
@@ -272,19 +281,29 @@ function Step2({
   onFilesAdd: (f: UploadedFile[]) => void
   onFileRemove: (id: string) => void
 }) {
+  const MAX_FILE_SIZE = 5 * 1024 * 1024
+  const MAX_FILES_PER_UPLOAD = 500
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging,  setDragging]  = useState(false)
   const [view, setView] = useState<ViewMode>('grid')
+  const [photoFilter, setPhotoFilter] = useState<'all' | 'attention' | 'uploaded'>('all')
   const [uploading, setUploading] = useState(false)
   const [limitNotice, setLimitNotice] = useState<string | null>(null)
 
   const uploaded = files.filter(f => f.status === 'ok').length
   const dups     = files.filter(f => f.status === 'duplicate').length
-  const errors   = files.filter(f => f.status === 'error').length
+  const errors   = files.filter(f => f.status === 'error' || f.status === 'too_large').length
+  const tooLarge = files.filter(f => f.status === 'too_large').length
+  const needsAttention = dups + errors
   const total    = order.student_count as number
   const pct      = total > 0 ? Math.round((uploaded / total) * 100) : 0
   const remaining = total > 0 ? Math.max(total - uploaded, 0) : Number.POSITIVE_INFINITY
   const maxReached = total > 0 && remaining === 0
+  const filteredFiles = files.filter((file) =>
+    photoFilter === 'all' ||
+    (photoFilter === 'attention' && file.status !== 'ok') ||
+    (photoFilter === 'uploaded' && file.status === 'ok'),
+  )
 
   const processFiles = async (rawFiles: FileList | null) => {
     if (!rawFiles || rawFiles.length === 0) return
@@ -294,10 +313,13 @@ function Step2({
       return
     }
     const selectedFiles = Array.from(rawFiles)
-    const filesToUpload = selectedFiles.slice(0, remaining)
-    setLimitNotice(selectedFiles.length > filesToUpload.length
-      ? `Only ${remaining} more photo${remaining === 1 ? '' : 's'} fit this order's ${total.toLocaleString()} subject limit.`
-      : null)
+    const batchLimit = Math.min(remaining, MAX_FILES_PER_UPLOAD)
+    const filesToUpload = selectedFiles.slice(0, batchLimit)
+    const notices: string[] = []
+    if (selectedFiles.length > MAX_FILES_PER_UPLOAD) notices.push(`Only ${MAX_FILES_PER_UPLOAD} photos can be added per upload.`)
+    if (selectedFiles.length > batchLimit && batchLimit < remaining) notices.push('Upload the remaining selected files in another batch.')
+    if (selectedFiles.length > remaining) notices.push(`Only ${remaining} more photo${remaining === 1 ? '' : 's'} fit this order's ${total.toLocaleString()} subject limit.`)
+    setLimitNotice(notices.join(' '))
     setUploading(true)
 
     const newEntries: UploadedFile[] = []
@@ -306,6 +328,29 @@ function Step2({
 
     for (let i = 0; i < filesToUpload.length; i++) {
       const file = filesToUpload[i]
+      const fileSize = `${(file.size / 1024 / 1024).toFixed(1)} MB`
+      if (file.size > MAX_FILE_SIZE) {
+        newEntries.push({
+          id: `${Date.now()}-${i}-${file.name}`,
+          name: file.name,
+          size: fileSize,
+          status: 'too_large',
+          reason: 'Over 5 MB',
+          hue: hues[i % hues.length],
+        })
+        continue
+      }
+      if (!file.type.startsWith('image/')) {
+        newEntries.push({
+          id: `${Date.now()}-${i}-${file.name}`,
+          name: file.name,
+          size: fileSize,
+          status: 'error',
+          reason: 'Not an image',
+          hue: hues[i % hues.length],
+        })
+        continue
+      }
       const formData = new FormData()
       formData.append('files', file)
 
@@ -317,19 +362,20 @@ function Step2({
           throw new Error(data?.failed?.[0]?.error ?? 'The server did not store this photo.')
         }
         newEntries.push({
-          id:     `${Date.now()}-${file.name}`,
+          id:     `${Date.now()}-${i}-${file.name}`,
           name:   file.name,
-          size:   `${(file.size / 1024 / 1024).toFixed(1)} MB`,
+          size:   fileSize,
           status: 'ok',
           hue:    hues[i % hues.length],
         })
       } catch (err: any) {
         const isDuplicate = err.response?.status === 409
         newEntries.push({
-          id:     `${Date.now()}-${file.name}`,
+          id:     `${Date.now()}-${i}-${file.name}`,
           name:   file.name,
-          size:   `${(file.size / 1024 / 1024).toFixed(1)} MB`,
+          size:   fileSize,
           status: isDuplicate ? 'duplicate' : 'error',
+          reason: err.response?.data?.error ?? err.message ?? undefined,
           hue:    hues[i % hues.length],
         })
       }
@@ -346,175 +392,104 @@ function Step2({
   }
 
   return (
-    <div className="flex gap-5 p-6 h-full overflow-hidden bg-[#f7f4ff]">
-
-      {/* ── Left column ── */}
-      <div className="flex-1 min-w-0 flex flex-col gap-4 overflow-hidden">
-
-        {/* Batch progress bar */}
-        <div className="bg-white rounded-xl border border-purple-100 shadow-sm p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h3 className="text-sm font-semibold text-gray-800">Batch Progress</h3>
-            <ViewModeToggle value={view} onChange={setView} />
-            <div className="flex items-center gap-4 text-[12px]">
-              <span className="text-gray-400">
-                Total <span className="font-semibold text-gray-700 ml-1">{total.toLocaleString()}</span>
-              </span>
-              <span className="text-purple-600">
-                Uploaded <span className="font-bold ml-1">{uploaded}</span>
-              </span>
-              <span className="text-amber-500">
-                Duplicates <span className="font-bold ml-1">{dups}</span>
-              </span>
-              <span className="text-red-500">
-                Errors <span className="font-bold ml-1">{errors}</span>
-              </span>
+    <div className="flex h-full min-h-0 gap-4 overflow-hidden bg-[#f7f4ff] p-4 sm:p-5">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+        <section className="shrink-0 rounded-lg border border-purple-100 bg-white px-3 py-2.5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-slate-700"><span className="text-purple-700">{uploaded.toLocaleString()}</span> of {total.toLocaleString()} photos uploaded</p>
+            <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-semibold">
+              <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-700">✓ {uploaded} uploaded</span>
+              <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-700">△ {dups} duplicate</span>
+              {tooLarge > 0 && <span className="rounded-full bg-red-50 px-2 py-1 text-red-700">× {tooLarge} too large</span>}
+              {errors > tooLarge && <span className="rounded-full bg-red-50 px-2 py-1 text-red-700">× {errors - tooLarge} failed</span>}
             </div>
           </div>
-            <div className="w-full h-2 bg-purple-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-purple-500 rounded-full transition-all duration-500"
-              style={{ width: `${pct}%` }}
-            />
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-purple-100">
+            <div className="h-full rounded-full bg-purple-500 transition-all duration-300" style={{ width: `${pct}%` }} />
           </div>
-          <div className="flex justify-between mt-1.5">
-            <span className="text-[11px] text-gray-400">{pct}% uploaded</span>
-            <span className="text-[11px] text-gray-400">{uploaded} / {total.toLocaleString()} photos</span>
-          </div>
-        </div>
+        </section>
 
-        {/* Drop zone */}
-        <div
-          onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+        <section
+          onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
           className={cn(
-            'rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-10 gap-3 transition-all',
-            dragging
-              ? 'border-purple-400 bg-purple-50 scale-[1.01]'
-              : 'border-purple-200 bg-white/70 hover:border-purple-300 hover:bg-purple-50/30',
+            'flex shrink-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-center transition-colors',
+            dragging ? 'border-purple-400 bg-purple-100/70' : 'border-purple-200 bg-[#faf8ff] hover:border-purple-300',
           )}
         >
-          {uploading ? (
-            <div className="flex flex-col items-center gap-2">
-              <Loader2 size={28} className="text-purple-500 animate-spin" />
-              <p className="text-sm text-purple-600 font-medium">Uploading photos…</p>
-            </div>
-          ) : (
-            <>
-              <div className={cn(
-                'w-12 h-12 rounded-2xl flex items-center justify-center transition-colors',
-                dragging ? 'bg-purple-100' : 'bg-white border border-purple-100 shadow-sm',
-              )}>
-                <Upload size={22} className={dragging ? 'text-purple-600' : 'text-gray-400'} />
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-semibold text-gray-700">{maxReached ? 'Photo limit reached' : 'Drag and drop student photos'}</p>
-                <p className="text-[12px] text-gray-400 mt-0.5">
-                  {maxReached ? `All ${total.toLocaleString()} required photos have been uploaded.` : `Supports JPG, PNG up to 5 MB per file. ${Number.isFinite(remaining) ? `${remaining} remaining; ` : ''}Use 400×500px portrait aspect ratio.`}
-                </p>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => processFiles(e.target.files)}
-              />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={maxReached || uploading}
-                className="flex items-center gap-2 bg-white hover:bg-purple-50 text-purple-700 text-sm font-semibold border border-purple-200 hover:border-purple-400 px-4 py-2 rounded-lg transition-all shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <FileImage size={14} />
-                Select Files from Device
-              </button>
-            </>
-          )}
-        </div>
-        {limitNotice && <p role="status" className="-mt-2 rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{limitNotice}</p>}
+          {uploading ? <Loader2 size={20} className="animate-spin text-purple-600" /> : <Upload size={18} className="text-purple-500" />}
+          <div>
+            <p className="text-[11px] font-semibold text-slate-700">{uploading ? 'Uploading photos…' : maxReached ? 'Photo limit reached' : 'Drag and drop subject photos'}</p>
+            <p className="mt-0.5 text-[9px] text-slate-400">{maxReached ? `All ${total.toLocaleString()} required photos have been uploaded.` : 'JPG or PNG, up to 5 MB each. Use 400×500px portrait photos.'}</p>
+          </div>
+          {!maxReached && <span className="rounded-full bg-purple-100 px-2.5 py-1 text-[8px] font-semibold text-purple-700">Up to {MAX_FILES_PER_UPLOAD} photos per upload</span>}
+          <input ref={fileInputRef} type="file" multiple accept="image/jpeg,image/png" className="hidden" onChange={(event) => processFiles(event.target.files)} />
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={maxReached || uploading} className="rounded-md border border-purple-200 bg-white px-3 py-1.5 text-[9px] font-semibold text-purple-700 hover:bg-purple-50 disabled:cursor-not-allowed disabled:opacity-50">
+            Select Files from Device
+          </button>
+          {limitNotice && <p role="status" className="max-w-xl text-[9px] text-amber-700">{limitNotice}</p>}
+        </section>
 
-        {/* Photo thumbnail grid */}
-        {files.length > 0 && (
-          <div className="flex-1 overflow-y-auto min-h-0">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-gray-800">Recently Uploaded</h3>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-400">{files.length} files</span>
-                <button className="w-7 h-7 flex items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:bg-gray-100 transition-colors">
-                  <Filter size={12} />
-                </button>
-              </div>
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-purple-100 bg-white shadow-sm">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-purple-50 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="mr-1 text-[11px] font-semibold text-slate-800">Photos in this upload</h3>
+              {([
+                ['all', `All ${files.length}`],
+                ['attention', `Needs attention ${needsAttention}`],
+                ['uploaded', `Uploaded ${uploaded}`],
+              ] as const).map(([filter, label]) => (
+                <button key={filter} type="button" onClick={() => setPhotoFilter(filter)} className={cn(
+                  'rounded-full px-2.5 py-1 text-[8px] font-semibold transition-colors',
+                  photoFilter === filter ? 'bg-purple-600 text-white' : 'border border-purple-100 bg-white text-slate-500 hover:bg-purple-50',
+                )}>{label}</button>
+              ))}
             </div>
-            {view === 'list' ? (
-              <div className="overflow-x-auto rounded-xl border border-purple-100 bg-white">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-purple-50 text-xs text-slate-500">
-                    <tr>{['File', 'Size', 'Status', 'Actions'].map(label => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr>
+            <ViewModeToggle value={view} onChange={setView} variant="purple" />
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-auto p-3">
+            {filteredFiles.length === 0 ? (
+              <div className="grid h-full min-h-24 place-items-center text-[10px] text-slate-400">
+                {files.length === 0 ? 'Photos you add will appear here.' : 'No photos in this filter.'}
+              </div>
+            ) : view === 'list' ? (
+              <div className="overflow-x-auto rounded-md border border-purple-100">
+                <table className="w-full text-left text-[10px]">
+                  <thead className="bg-purple-50 text-slate-500">
+                    <tr>{['File', 'Size', 'Status', 'Actions'].map((label) => <th key={label} scope="col" className="px-3 py-2 font-semibold">{label}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-purple-50">
-                    {files.map(file => (
-                      <tr key={file.id}>
-                        <td className="px-3 py-3">{file.name}</td>
-                        <td className="whitespace-nowrap px-3 py-3">{file.size}</td>
-                        <td className="px-3 py-3">{file.status === 'ok' ? 'Uploaded' : file.status}</td>
-                        <td className="px-3 py-3">
-                          <button type="button" aria-label={`Remove ${file.name}`} onClick={() => onFileRemove(file.id)} className="text-red-600 hover:underline">Remove</button>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredFiles.map((file) => <tr key={file.id}>
+                      <td className="px-3 py-2 text-slate-700">{file.name}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-500">{file.size}</td>
+                      <td className={cn('px-3 py-2 font-medium', file.status === 'ok' ? 'text-emerald-700' : file.status === 'duplicate' ? 'text-amber-700' : 'text-red-700')}>
+                        {file.status === 'ok' ? 'Uploaded' : file.status === 'too_large' ? 'Too large' : file.status === 'duplicate' ? 'Duplicate' : 'Failed'}{file.reason ? ` · ${file.reason}` : ''}
+                      </td>
+                      <td className="px-3 py-2"><button type="button" aria-label={`Remove ${file.name}`} onClick={() => onFileRemove(file.id)} className="font-semibold text-purple-700 hover:underline">Remove</button></td>
+                    </tr>)}
                   </tbody>
                 </table>
               </div>
             ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {files.map(f => (
-                <PhotoThumb key={f.id} file={f} onRemove={onFileRemove} />
-              ))}
-            </div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+                {filteredFiles.map((file) => <PhotoThumb key={file.id} file={file} onRemove={onFileRemove} />)}
+              </div>
             )}
           </div>
-        )}
+        </section>
       </div>
 
-      {/* ── Right column — summary + tips ── */}
-      <div className="w-52 flex-shrink-0 flex flex-col gap-3">
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-          <h3 className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">Upload Summary</h3>
-          <div className="space-y-2">
-            {[
-              { label: 'Total Photos', value: total.toLocaleString(), color: 'text-gray-700',  bg: ''                     },
-              { label: 'Uploaded',     value: String(uploaded),       color: 'text-purple-700',  bg: 'bg-purple-50 rounded-lg' },
-              { label: 'Duplicates',   value: String(dups),           color: dups   > 0 ? 'text-amber-600' : 'text-gray-400', bg: '' },
-              { label: 'Errors',       value: String(errors),         color: errors > 0 ? 'text-red-600'   : 'text-gray-400', bg: '' },
-            ].map(({ label, value, color, bg }) => (
-              <div key={label} className={cn('flex items-center justify-between px-2 py-1.5', bg)}>
-                <span className="text-[12px] text-gray-500">{label}</span>
-                <span className={cn('text-[15px] font-bold tabular-nums', color)}>{value}</span>
-              </div>
-            ))}
-          </div>
-          {(errors > 0 || dups > 0) && (
-            <p className="text-[11px] text-gray-400 mt-3 px-2 leading-relaxed">
-              Errors & duplicates will be reviewed in the{' '}
-              <span className="font-semibold text-purple-600">Pipeline</span> after submission.
-            </p>
-          )}
-        </div>
-
-        <div className="bg-purple-50 border border-purple-100 rounded-2xl p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Info size={13} className="text-purple-500 shrink-0" />
-            <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider">Quick Tip</span>
-          </div>
-          <ul className="space-y-1.5 text-[11px] text-purple-700 list-disc list-inside leading-relaxed">
-            <li>Name files using the student ID</li>
-            <li>Use 400×500px portrait layout</li>
-            <li>File size must be under 5 MB</li>
-          </ul>
-        </div>
-      </div>
+      <aside className="hidden w-48 shrink-0 self-start rounded-lg border border-purple-100 bg-white p-3 sm:block">
+        <h3 className="mb-2 text-[9px] font-bold uppercase tracking-wide text-purple-700">Quick tips</h3>
+        <ul className="list-disc space-y-1 pl-3 text-[9px] leading-relaxed text-slate-600">
+          <li>Each photo must show the subject holding their QR card.</li>
+          <li>Name files using the subject ID for faster matching.</li>
+          <li>Use a 400×500px portrait photo.</li>
+          <li>Each file must be under 5 MB.</li>
+        </ul>
+      </aside>
     </div>
   )
 }
@@ -525,15 +500,17 @@ function Step3({
   order,
   files,
   onBackToDashboard,
+  onBack,
 }: {
   order: any
   files: UploadedFile[]
   onBackToDashboard: () => void
+  onBack: () => void
 }) {
   const navigate  = useNavigate()
   const uploaded  = files.filter(f => f.status === 'ok').length
   const dups      = files.filter(f => f.status === 'duplicate').length
-  const errors    = files.filter(f => f.status === 'error').length
+  const errors    = files.filter(f => f.status === 'error' || f.status === 'too_large').length
 
   const [submitting, setSubmitting] = useState(false)
   const [done,       setDone]       = useState(false)
@@ -583,69 +560,57 @@ function Step3({
   }
 
   // ── Review & confirm state ──
+  const subjectsWithoutPhoto = Math.max(0, (order.student_count ?? 0) - uploaded)
+
   return (
-    <div className="max-w-lg mx-auto py-10 px-6 flex flex-col gap-5">
-      <div>
-        <h2 className="text-xl font-bold text-gray-900 mb-1">Confirm & Submit</h2>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
-        <div className="flex justify-between pb-3 border-b border-gray-100">
-          <span className="text-sm text-gray-500">Order</span>
-          <span className="text-sm font-semibold text-gray-800">#{order.id}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-sm text-gray-500">Client</span>
-          <span className="text-sm font-semibold text-gray-800">{order.school_name}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-sm text-gray-500">Total Students</span>
-          <span className="text-sm font-semibold text-gray-800">{order.student_count.toLocaleString()}</span>
-        </div>
-        <div className="flex justify-between pt-3 border-t border-gray-100">
-          <span className="text-sm text-gray-500">Photos Uploaded</span>
-          <span className="text-sm font-bold text-purple-600">{uploaded} photos</span>
-        </div>
-        {dups > 0 && (
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-500">Duplicates detected</span>
-            <span className="text-sm font-medium text-amber-500">{dups} photos</span>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-4 py-5 sm:items-center sm:px-6">
+        <div className="w-full max-w-md">
+          <div className="mb-3">
+            <h2 className="text-[14px] font-bold text-slate-900">Confirm and Submit</h2>
+            <p className="mt-0.5 text-[10px] text-slate-500">Check the summary before sending the photos to the processing pipeline.</p>
           </div>
-        )}
-        {errors > 0 && (
-          <div className="flex justify-between">
-            <span className="text-sm text-gray-500">File errors detected</span>
-            <span className="text-sm font-medium text-red-500">{errors} photos</span>
-          </div>
-        )}
-      </div>
 
-      {(errors > 0 || dups > 0) && (
-        <div className="flex items-start gap-3 bg-purple-50 border border-purple-100 rounded-xl p-3.5">
-          <Info size={14} className="text-purple-500 mt-0.5 shrink-0" />
-          <p className="text-[12px] text-purple-700">
-            Errors and duplicates will be flagged for review in the{' '}
-            <strong>Processing Pipeline</strong>. You can resolve them there without re-uploading.
-          </p>
+          <section className="rounded-lg border border-purple-100 bg-white px-4 py-3 shadow-sm">
+            <dl className="space-y-0.5 text-[10px]">
+              {[
+                ['Order', `#${order.id}`, 'text-slate-700'],
+                ['Client', order.institution__name ?? order.school_name ?? '—', 'text-slate-700'],
+                ['Batch', order.batch_name ?? '—', 'text-slate-700'],
+                ['Subjects', (order.student_count ?? 0).toLocaleString(), 'text-slate-700'],
+                ['Photos uploaded', `${uploaded.toLocaleString()} photo${uploaded === 1 ? '' : 's'}`, 'text-purple-700'],
+                ['Duplicates skipped', String(dups), dups ? 'text-amber-600' : 'text-slate-700'],
+                ['Errors skipped', String(errors), errors ? 'text-red-600' : 'text-slate-700'],
+              ].map(([label, value, color]) => (
+                <div key={label} className="flex items-center justify-between gap-4 py-1">
+                  <dt className="text-slate-500">{label}</dt>
+                  <dd className={cn('text-right font-semibold', color)}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {subjectsWithoutPhoto > 0 && <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] leading-relaxed text-amber-800">
+              <Info size={12} className="mt-0.5 shrink-0" />
+              <p>{subjectsWithoutPhoto.toLocaleString()} {subjectsWithoutPhoto === 1 ? 'subject has' : 'subjects have'} no photo yet. You can submit now and upload the remaining photos later.</p>
+            </div>}
+
+            {submitError && <p role="alert" className="mt-2 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-[10px] text-red-700">{submitError}</p>}
+
+            <button
+              onClick={handleSubmit}
+              disabled={submitting || uploaded === 0}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-md bg-purple-600 py-2.5 text-[10px] font-semibold text-white transition-colors hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? <><Loader2 size={13} className="animate-spin" /> Submitting…</> : 'Submit to Pipeline'}
+            </button>
+          </section>
         </div>
-      )}
-
-      {submitError && (
-        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-4 py-3">
-          {submitError}
-        </p>
-      )}
-
-      <button
-        onClick={handleSubmit}
-        disabled={submitting || uploaded === 0}
-        className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition-all shadow-sm shadow-purple-200 w-full"
-      >
-        {submitting
-          ? <><Loader2 size={16} className="animate-spin" /> Submitting…</>
-          : 'Submit to Pipeline'
-        }
-      </button>
+      </div>
+      <footer className="flex shrink-0 items-center border-t border-purple-100 bg-white px-4 py-2.5 sm:px-6">
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded-md border border-purple-100 px-3 py-1.5 text-[10px] font-medium text-slate-600 hover:bg-purple-50">
+          <ChevronLeft size={12} /> Back
+        </button>
+      </footer>
     </div>
   )
 }
@@ -693,6 +658,7 @@ export default function BatchUploadPage() {
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-purple-600">Step {step} of 3</p>
             <h1 className="text-[14px] font-semibold text-slate-900">{STEPS[step - 1].label}</h1>
+            {step === 3 && order && <p className="mt-0.5 text-[9px] text-slate-500">#{order.id} · {order.institution__name ?? order.school_name} · {order.batch_name}</p>}
           </div>
           <StepIndicator current={step} />
         </div>
@@ -726,6 +692,7 @@ export default function BatchUploadPage() {
             order={order}
             files={files}
             onBackToDashboard={() => navigate('/operator/dashboard')}
+            onBack={() => setStep(2)}
           />
         )}
       </div>

@@ -8,6 +8,7 @@ from asgiref.sync import async_to_sync
 from django.conf import settings
 from api.models.subjects import Subject
 from api.models.orders import Order
+from api.models.processing_attempt import ProcessingAttempt
 from api.services.id_engine import process_single_photo
 import cloudinary.api
 import ctypes
@@ -92,6 +93,14 @@ def start_processing_queue(order_id):
                 original_photo_url__isnull=False
             ).exclude(original_photo_url='')
             .values_list('original_photo_url', flat=True)
+        )
+        already_linked_urls.update(
+            ProcessingAttempt.objects.filter(
+                order_id=order_id,
+                subject__isnull=True,
+                outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+                fail_reason__in=('no_qr', 'qr_not_found', 'error'),
+            ).exclude(source_photo_url='').values_list('source_photo_url', flat=True)
         )
 
         image_files = [url for url in image_files if url not in already_linked_urls]

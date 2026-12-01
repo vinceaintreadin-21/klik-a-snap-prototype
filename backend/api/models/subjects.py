@@ -82,6 +82,10 @@ class Subject(models.Model):
     )
     
     is_approved = models.BooleanField(default=False)
+    operator_reviewed_at = models.DateTimeField(null=True, blank=True)
+    client_revision_requested_at = models.DateTimeField(null=True, blank=True)
+    client_revision_resolved_at = models.DateTimeField(null=True, blank=True)
+    client_revision_reason = models.TextField(blank=True, default="")
     is_walk_in = models.BooleanField(default=False)
     is_photographed = models.BooleanField(default=False)
 

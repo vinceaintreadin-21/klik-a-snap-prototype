@@ -8,18 +8,16 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import OrderQueue from "../../components/operator/proofing/OrderQueue";
 import OrderDetail from "../../components/operator/proofing/OrderDetail";
-import RevisionEditor from "../../components/operator/proofing/RevisionEditor";
 import { useOrders } from "../../context/OrderContext";
 import type { OperatorOrder } from "../../components/operator/proofing/proofingTypes";
 
 type View =
     | { kind: "queue" }
     | { kind: "detail"; order: OperatorOrder }
-    | { kind: "revisions"; order: OperatorOrder };
 
 export default function ProofingPage() {
     const location = useLocation();
-    const { orders } = useOrders();
+    const { orders, refreshOrders } = useOrders();
     const [view, setView] = useState<View>({ kind: "queue" });
     const autoOpenedRef = useRef(false);
 
@@ -40,35 +38,16 @@ export default function ProofingPage() {
     }, []);
 
     const handleBack = useCallback(() => {
-        setView({ kind: "queue" });
-    }, []);
-
-    const handleOpenRevisions = useCallback((order: OperatorOrder) => {
-        setView({ kind: "revisions", order });
-    }, []);
-
-    const handleBackFromRevisions = useCallback((order: OperatorOrder) => {
-        setView({ kind: "detail", order });
-    }, []);
-
-    if (view.kind === "revisions") {
-        return (
-            <div className="h-[calc(100vh-60px)] flex flex-col">
-                <RevisionEditor
-                    order={view.order}
-                    onBack={() => handleBackFromRevisions(view.order)}
-                />
-            </div>
-        );
-    }
+        void refreshOrders().finally(() => setView({ kind: "queue" }));
+    }, [refreshOrders]);
 
     if (view.kind === "detail") {
+        const currentOrder = (orders as OperatorOrder[]).find(order => order.id === view.order.id) ?? view.order;
         return (
             <div className="h-[calc(100vh-60px)] flex flex-col overflow-hidden">
                 <OrderDetail
-                    order={view.order}
+                    order={currentOrder}
                     onBack={handleBack}
-                    onOpenRevisions={() => handleOpenRevisions(view.order)}
                 />
             </div>
         );
