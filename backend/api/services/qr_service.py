@@ -1,12 +1,67 @@
 import qrcode
 import uuid
 from io import BytesIO
+from PIL import Image, ImageDraw, ImageFont
 import cloudinary.uploader
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from django.core.files.base import ContentFile
 from django.conf import settings
 from django.core.files.uploadedfile import InMemoryUploadedFile
 import os
+
+
+def create_named_qr_image(qr_value, subject_name):
+    """Return a PNG containing the QR code with the subject name underneath."""
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=10,
+        border=4
+    )
+    qr.add_data(qr_value)
+    qr.make(fit=True)
+
+    qr_image = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+
+    try:
+        font = ImageFont.truetype(
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            20
+        )
+    except OSError:
+        font = ImageFont.load_default()
+
+    name = (subject_name or "").strip()
+    draw = ImageDraw.Draw(qr_image)
+    left, top, right, bottom = draw.textbbox((0, 0), name, font=font)
+    text_width = right - left
+    text_height = bottom - top
+
+    padding = 10
+    canvas = Image.new(
+        "RGB",
+        (max(qr_image.width, text_width + padding * 2),
+        qr_image.height + text_height + padding * 3),
+        "white",
+    )
+
+    qr_x = (canvas.width - qr_image.width) // 2
+    canvas.paste(qr_image, (qr_x, padding))
+
+    text_x = (canvas.width - text_width) // 2
+    text_y = qr_image.height + padding * 2
+    ImageDraw.Draw(canvas).text(
+        (text_x, text_y),
+        name,
+        fill="blace",
+        font=font,
+    )
+
+    output = BytesIO()
+    canvas.save(output, format="PNG")
+    output.seek(0)
+
+    return output
 
 #generate unique QR code payload
 def generate_qr_code_data(order_id, student_id):
