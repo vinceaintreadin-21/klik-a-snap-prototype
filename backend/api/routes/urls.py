@@ -17,7 +17,7 @@ from api.views.subject_views import (
     process_linked_photo, reject_subject_photo, mark_subject_reviewed,
     send_subject_to_manual_review, submit_order_for_client_approval,
 )
-from api.views.layout_views import create_layout, get_layout, preview_layout
+from api.views.layout_views import create_layout, get_layout, get_layout_fields, preview_layout
 from api.views.auth_views import register_user, get_user_profile, login_user, logout_user, accept_account_invite, validate_account_invite
 from api.views.admin_views import (    
     get_operators, create_operator, operator_detail,
@@ -77,6 +77,7 @@ urlpatterns = [
     
     path('orders/<int:order_id>/layout/create/', create_layout, name='create-layout'),
     path('orders/<int:order_id>/layout/', get_layout, name='get-layout'),
+    path('orders/<int:order_id>/layout-fields/', get_layout_fields, name='get-layout-fields'),
     path('orders/<int:order_id>/layout/preview/', preview_layout, name='layout-preview'),
     
     #Operator Management for admin (tentative)

@@ -20,6 +20,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from django.conf import settings
 from api.models.user_profile import UserProfile
 from api.utils.permissions import check_order_access, check_student_access, OrderAction
+from api.utils.column_fields import buildFieldDescriptors, normalizeColumnKey
 import os
 import zipfile
 from io import BytesIO
@@ -391,7 +392,7 @@ def parse_order_file(request):
     sheet_name = request.data.get('sheet_name', None)
 
     COLUMN_MAP = {
-        'name':       ['name', 'full name', 'full_name', 'fullname'],
+            'name':       ['full name', 'full_name', 'fullname', 'name'],
         'student_id': ['student_id', 'student id', 'studentid', 'id_number', 'id number'],
         'grade':      ['grade', 'grade level', 'grade_level'],
         'section':    ['section'],
@@ -424,12 +425,15 @@ def parse_order_file(request):
 
         if not result['name']:
             first = str(row_lower.get('first_name', '') or row_lower.get('first name', '') or '').strip()
+            middle = str(row_lower.get('middle_name', '') or row_lower.get('middle name', '') or '').strip()
             last  = str(row_lower.get('last_name', '')  or row_lower.get('last name', '')  or '').strip()
-            if first or last:
-                result['name'] = f"{first} {last}".strip()
+            if first or middle or last:
+                result['name'] = ' '.join(part for part in (first, middle, last) if part)
             
         all_known_variants = {v for variants in COLUMN_MAP.values() for v in variants}
-        all_known_variants.update({'first_name', 'first name', 'last_name', 'last name'})
+        all_known_variants.update({
+            'first_name', 'first name', 'middle_name', 'middle name', 'last_name', 'last name',
+        })
 
         def _to_str(val):
             if val is None:
@@ -456,25 +460,66 @@ def parse_order_file(request):
         
         return result
 
+    def build_preview(headers, data_rows):
+        indexed_headers = [
+            (index, str(header or '').strip())
+            for index, header in enumerate(headers)
+            if str(header or '').strip()
+        ]
+        descriptors = buildFieldDescriptors([
+            {'key': header, 'label': header, 'source_position': source_index + 1}
+            for source_index, header in indexed_headers
+        ])
+        indexed_columns = [
+            (source_index, {'key': descriptor['key'], 'label': header})
+            for (source_index, header), descriptor in zip(indexed_headers, descriptors)
+        ]
+        columns = [column for _, column in indexed_columns]
+        preview_rows = []
+        mapped_rows = []
+        for row_number, source_values in enumerate(data_rows, start=2):
+            values = {
+                column['key']: str(source_values[source_index] or '').strip()
+                for source_index, column in indexed_columns
+            }
+            if not any(values.values()):
+                continue
+
+            normalized_values = {}
+            for key, value in values.items():
+                normalized_values.setdefault(normalizeColumnKey(key), value)
+            name = next(
+                (normalized_values.get(key, '') for key in ('full name', 'name', 'fullname')
+                 if normalized_values.get(key, '').strip()),
+                '',
+            )
+            if not name:
+                name = ' '.join(
+                    normalized_values.get(key, '').strip()
+                    for key in ('first name', 'middle name', 'last name')
+                    if normalized_values.get(key, '').strip()
+                )
+            preview_rows.append({'row': row_number, 'name': name, 'values': values})
+            mapped_rows.append(map_row(values))
+        return columns, preview_rows, mapped_rows
+
     try:
         # ── CSV ───────────────────────────────────────────────────────────────
         if file_name.endswith('.csv'):
             import csv, io
             decoded = file.read().decode('utf-8-sig')
-            reader  = csv.DictReader(io.StringIO(decoded))
-
-            # ✅ Strip BOM and whitespace from headers
-            reader.fieldnames = [
-                f.strip().lstrip('\ufeff') for f in (reader.fieldnames or [])
-            ]
-
-            rows = [map_row(row) for row in reader]
+            reader = csv.reader(io.StringIO(decoded))
+            raw_headers = next(reader, [])
+            headers = [str(header or '').strip().lstrip('\ufeff') for header in raw_headers]
+            columns, preview_rows, rows = build_preview(headers, list(reader))
 
             return Response({
-                'rows':       rows,
-                'sheets':     [],
-                'total_rows': len(rows),
-                'file_name':  file.name,
+                'rows': rows,
+                'columns': columns,
+                'preview_rows': preview_rows,
+                'sheets': [],
+                'total_rows': len(preview_rows),
+                'file_name': file.name,
             })
 
         # ── xlsx ──────────────────────────────────────────────────────────────
@@ -510,19 +555,22 @@ def parse_order_file(request):
                     header_row_number = sheet_row
                     break
 
-            indexed_columns = [
-                (index, {"key": "_".join(label.lower().split()), "label": label})
+            descriptors = buildFieldDescriptors([
+                {'key': label, 'label': label, 'source_position': index + 1}
                 for index, label in enumerate(headers)
-                if label
-            ]
-
+            ])
+            indexed_columns = []
+            descriptor_iter = iter(descriptors)
+            for index, label in enumerate(headers):
+                if label:
+                    descriptor = next(descriptor_iter)
+                    indexed_columns.append((index, {'key': descriptor['key'], 'label': label}))
             columns = [column for _, column in indexed_columns]
-            keys = [column["key"] for column in columns]
 
-            if not columns or len(keys) != len(set(keys)):
+            if not columns:
                 wb.close()
                 return Response({
-                    "error": "The sheet needs non-empty, unique column headers."
+                    "error": "The sheet needs at least one non-empty column header."
                 }, status=400)
 
             rows = []
@@ -537,20 +585,23 @@ def parse_order_file(request):
                 if not any(values.values()):
                     continue
 
+                normalized_values = {}
+                for key, value in values.items():
+                    normalized_values.setdefault(normalizeColumnKey(key), value)
                 name = next(
-                    (values[key] for key in ("name", "full_name", "fullname") if values.get(key)),
-                    "",
+                    (normalized_values.get(key, '') for key in ('full name', 'name', 'fullname')
+                     if normalized_values.get(key, '').strip()),
+                    '',
                 )
-
                 if not name:
-                    name = " ".join(
-                        values[key]
-                        for key in ("first_name", "last_name")
-                        if values.get(key)
+                    name = ' '.join(
+                        normalized_values.get(key, '').strip()
+                        for key in ('first name', 'middle name', 'last name')
+                        if normalized_values.get(key, '').strip()
                     )
 
                 preview_rows.append({"row": sheet_row, "name": name, "values": values})
-                rows.append(map_row({column["label"]: values[column["key"]] for column in columns}))
+                rows.append(map_row(values))
 
             wb.close()
 

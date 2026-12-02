@@ -7,6 +7,14 @@ from rest_framework.response import Response
 from rest_framework import status
 from api.models.orders import Order
 from api.models.id_layout import IDLayout
+from api.models.subjects import Subject
+from api.utils.column_fields import (
+    GRADE_COLUMN_KEYS,
+    SECTION_COLUMN_KEYS,
+    NAME_COLUMN_KEYS,
+    buildFieldDescriptors,
+    normalizeColumnKey,
+)
 import cloudinary
 import json
 
@@ -174,6 +182,37 @@ def get_layout(request, order_id):
             'background_image_url': layout.background_image_url,
         }
     return Response(result)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_layout_fields(request, order_id):
+    """Return order-specific layout options with backend-formatted labels."""
+    order, err = check_order_access(request, order_id)
+    if err is not None:
+        return err
+
+    source_keys = []
+    for extra_data in Subject.objects.filter(order=order).values_list('extra_data', flat=True):
+        if isinstance(extra_data, dict):
+            source_keys.extend(str(key) for key in extra_data)
+
+    unique_keys = list(dict.fromkeys(source_keys))
+    normalized = {key: normalizeColumnKey(key) for key in unique_keys}
+    has_grade_section = any(
+        key in GRADE_COLUMN_KEYS or key in SECTION_COLUMN_KEYS
+        for key in normalized.values()
+    )
+    consumed = NAME_COLUMN_KEYS | GRADE_COLUMN_KEYS | SECTION_COLUMN_KEYS
+    custom_keys = [key for key in unique_keys if normalized[key] not in consumed]
+    fields = []
+    if has_grade_section:
+        fields.append({'key': 'section', 'label': 'Grade - Section'})
+    fields.extend(
+        {'key': f"extra:{field['key']}", 'label': field['label']}
+        for field in buildFieldDescriptors(custom_keys)
+    )
+    return Response(fields)
 
 
 @api_view(['POST'])
