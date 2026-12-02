@@ -85,7 +85,7 @@ def upload_qr_to_cloudinary(image_buffer, student_id, order_id, qr_data):
 def generate_student_qr(student, order_id):
     qr_data = generate_qr_code_data(order_id, student.student_id)
     qr_image = create_named_qr_image(qr_data, student.full_name)
-    qr_url = upload_qr_to_cloudinary(qr_data, student.id, order_id, qr_data)
+    qr_url = upload_qr_to_cloudinary(qr_image, student.id, order_id, qr_data)
 
     student.qr_code_data = qr_data
     student.qr_code_url = qr_url
