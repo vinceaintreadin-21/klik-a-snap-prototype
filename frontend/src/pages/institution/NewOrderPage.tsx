@@ -27,8 +27,8 @@ type PreviewRow = ImportedRow & {
     errors: string[]
 }
 
-const FULL_NAME_KEYS = ['name', 'full_name', 'fullname']
-const NAME_KEYS = [...FULL_NAME_KEYS, 'first_name', 'last_name']
+const FULL_NAME_KEYS = ['full_name', 'name', 'fullname']
+const NAME_KEYS = [...FULL_NAME_KEYS, 'first_name', 'middle_name', 'last_name']
 
 function validateRow(row: ImportedRow): PreviewRow {
     return { ...row, errors: row.name.trim() ? [] : ['Missing name'] }
@@ -46,7 +46,7 @@ function PreviewRowEditor({ columns, row, onSave, onClose }: {
     const nameColumn = columns.find(({ key }) => NAME_KEYS.includes(key))
     const fullName = FULL_NAME_KEYS.map((key) => values[key]?.trim()).find(Boolean)
     const name = nameColumn
-        ? fullName || [values.first_name?.trim(), values.last_name?.trim()].filter(Boolean).join(' ')
+        ? fullName || [values.first_name?.trim(), values.middle_name?.trim(), values.last_name?.trim()].filter(Boolean).join(' ')
         : manualName.trim()
     const focusKey = row.errors.length ? nameColumn?.key : columns[0]?.key
     const inputClass = 'w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100'

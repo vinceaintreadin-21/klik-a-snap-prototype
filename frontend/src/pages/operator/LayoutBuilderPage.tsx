@@ -7,7 +7,7 @@ import { useState, useRef, useCallback } from 'react'
 import {
   Users, Calendar, Clock, Search, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, Grid3x3, Eye, Save,
-  ImageIcon, X, User, QrCode, Type, CreditCard,
+  ImageIcon, X, User, QrCode, Type,
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
   Layers,
   LayoutTemplate, ArrowLeft, Plus, Trash2,
@@ -164,29 +164,27 @@ function OrderSelectionView({ onSelect }: { onSelect: (order: any) => void }) {
 // ── Element metadata ───────────────────────────────────────────────────────────
 
 const ELEMENT_LABELS: Partial<Record<ElementKey, string>> = {
-  photo: 'Student Photo',
+  photo: 'Subject Photo',
   name: 'Full Name',
-  section: 'Grade / Section',
+  section: 'Grade - Section',
   qr: 'QR Code',
   barcode: 'Barcode',
+  // `student_id` is a legacy stored key. Keep rendering saved layouts until
+  // the planned database/role naming cleanup; do not offer it for new layouts.
   student_id: 'Internal ID',
   school_name: 'School Name',
   batch_name: 'Batch Name',
   signature_line: 'Signature Line',
 }
 
-const fieldLabel = (key: ElementKey) => ELEMENT_LABELS[key] ?? key.slice('extra:'.length).replace(/_/g, ' ')
+const fieldLabel = (key: ElementKey, importedLabels?: Map<ElementKey, string>) =>
+  ELEMENT_LABELS[key] ?? importedLabels?.get(key) ?? key.slice('extra:'.length).replace(/_/g, ' ')
 
 const PALETTE: { key: ElementKey; icon: React.ElementType; label: string }[] = [
-  { key: 'photo', icon: User, label: 'Student Photo' },
+  { key: 'photo', icon: User, label: 'Subject Photo' },
   { key: 'name', icon: Type, label: 'Full Name' },
-  { key: 'student_id', icon: CreditCard, label: 'Internal ID' },
-  { key: 'section', icon: Type, label: 'Grade/Section' },
-  { key: 'school_name', icon: Type, label: 'School Name' },
-  { key: 'batch_name', icon: Type, label: 'Batch Name' },
   { key: 'qr', icon: QrCode, label: 'QR Code' },
   { key: 'barcode', icon: LayoutTemplate, label: 'Barcode' },
-  { key: 'signature_line', icon: Type, label: 'Signature' },
 ]
 
 // ── Resizable canvas element ──────────────────────────────────────────────────
@@ -554,7 +552,12 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
     publishLayouts, handlePreview,
   } = useLayoutConfig({ orderId: order.id, side, onClose: onBack })
 
-  const palette = [...PALETTE, ...importedFields.map(key => ({ key, icon: Type, label: fieldLabel(key) }))]
+  const importedLabels = new Map(importedFields.map(({ key, label }) => [key, label]))
+  const getFieldLabel = (key: ElementKey) => fieldLabel(key, importedLabels)
+  const palette = [
+    ...PALETTE,
+    ...importedFields.map(({ key, label }) => ({ key, icon: Type, label })),
+  ]
   const sel = selectedElement ? elements[selectedElement] : null
 
   const handleResize = useCallback((key: ElementKey, patch: Partial<ElementProps>) => {
@@ -625,9 +628,9 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
                   return <div key={key} className={cn('flex items-center gap-2 rounded-md border px-2 py-1.5 transition-colors', selectedElement === key ? 'border-purple-200 bg-purple-50 text-purple-800' : 'border-transparent hover:bg-slate-50')}>
                     <button onClick={() => setSelectedElement(key)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                       <Icon size={12} className="shrink-0 text-purple-600" />
-                      <span className="truncate text-[10px] font-medium">{fieldLabel(key)}</span>
+                      <span className="truncate text-[10px] font-medium">{getFieldLabel(key)}</span>
                     </button>
-                    <button onClick={() => removeField(key)} title="Remove field" aria-label={`Remove ${fieldLabel(key)}`} className="rounded p-0.5 text-purple-400 hover:bg-white hover:text-red-500"><X size={11} /></button>
+                    <button onClick={() => removeField(key)} title="Remove field" aria-label={`Remove ${getFieldLabel(key)}`} className="rounded p-0.5 text-purple-400 hover:bg-white hover:text-red-500"><X size={11} /></button>
                   </div>
                 })}
               </div>
@@ -750,7 +753,7 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
                       el={el}
                       selected={selectedElement === key}
                       zoom={zoom}
-                      label={fieldLabel(key)}
+                      label={getFieldLabel(key)}
                       cardWidth={cardWidth}
                       cardHeight={cardHeight}
                       onSelect={() => setSelectedElement(key)}
@@ -773,7 +776,7 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
           {sel && selectedElement ? <>
             <section className="px-4 py-3 border-b border-purple-100">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="truncate text-[12px] font-semibold text-slate-800">{fieldLabel(selectedElement)}</span>
+                <span className="truncate text-[12px] font-semibold text-slate-800">{getFieldLabel(selectedElement)}</span>
                 <button onClick={() => removeField(selectedElement)} title="Remove field" className="rounded-md border border-red-100 p-1.5 text-red-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>
               </div>
               <h4 className="mb-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Position and size</h4>
@@ -816,6 +819,9 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
               </div>
 
               <div className="mt-2 flex items-center gap-1">
+                <label title="Font color" className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded border border-slate-100 p-1">
+                  <input type="color" value={sel.color ?? '#000000'} onChange={(e) => updateProp('color', e.target.value)} className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0" />
+                </label>
                 {([{ prop: 'bold', icon: Bold, label: 'Bold' }, { prop: 'italic', icon: Italic, label: 'Italic' }, { prop: 'underline', icon: Underline, label: 'Underline' }] as const).map(({ prop, icon: Icon, label }) => (
                   <button key={prop} type="button" aria-label={label} aria-pressed={Boolean(sel[prop])} onClick={() => updateProp(prop, !sel[prop])} className={cn('flex h-7 w-7 items-center justify-center rounded border transition-colors', sel[prop] ? 'border-purple-200 bg-purple-100 text-purple-800' : 'border-slate-100 text-slate-500 hover:bg-purple-50')}><Icon size={12} /></button>
                 ))}
@@ -823,9 +829,6 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
                 {([{ value: 'left', icon: AlignLeft }, { value: 'center', icon: AlignCenter }, { value: 'right', icon: AlignRight }] as const).map(({ value, icon: Icon }) => (
                   <button key={value} type="button" aria-label={`Align ${value}`} aria-pressed={(sel.textAlign ?? 'left') === value} onClick={() => updateProp('textAlign', value)} className={cn('flex h-7 w-7 items-center justify-center rounded border transition-colors', (sel.textAlign ?? 'left') === value ? 'border-purple-200 bg-purple-100 text-purple-800' : 'border-slate-100 text-slate-500 hover:bg-purple-50')}><Icon size={12} /></button>
                 ))}
-                <label title="Font color" className="ml-auto flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-slate-100 p-1">
-                  <input type="color" value={sel.color ?? '#000000'} onChange={(e) => updateProp('color', e.target.value)} className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0" />
-                </label>
               </div>
 
               <div className="mt-3 grid grid-cols-3 gap-2">
@@ -850,8 +853,8 @@ function LayoutBuilderView({ order, onBack }: { order: any; onBack: () => void }
             <div className="mb-2 flex items-center gap-2"><Layers size={12} className="text-purple-600" /><h4 className="text-[10px] font-semibold text-slate-700">Layers</h4></div>
             {activeFields.length === 0 ? <p className="text-[10px] text-slate-400">No fields on this side</p> : <div className="space-y-1">
               {[...activeFields].reverse().map((key) => <div key={key} onClick={() => setSelectedElement(key)} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5', selectedElement === key ? 'border-purple-200 bg-purple-50' : 'border-transparent hover:bg-slate-50')}>
-                <span className={cn('min-w-0 flex-1 truncate text-[10px]', selectedElement === key ? 'font-medium text-purple-800' : 'text-slate-600')}>{fieldLabel(key)}</span>
-                <button aria-label={`Remove ${fieldLabel(key)}`} onClick={(e) => { e.stopPropagation(); removeField(key) }} className="text-slate-300 hover:text-red-500"><X size={11} /></button>
+                <span className={cn('min-w-0 flex-1 truncate text-[10px]', selectedElement === key ? 'font-medium text-purple-800' : 'text-slate-600')}>{getFieldLabel(key)}</span>
+                <button aria-label={`Remove ${getFieldLabel(key)}`} onClick={(e) => { e.stopPropagation(); removeField(key) }} className="text-slate-300 hover:text-red-500"><X size={11} /></button>
               </div>)}
             </div>}
           </section>

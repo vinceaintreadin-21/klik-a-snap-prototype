@@ -26,6 +26,11 @@ export interface ElementProps {
   opacity?: number
 }
 
+export interface LayoutFieldOption {
+  key: ElementKey
+  label: string
+}
+
 // Sensible defaults when a field is first dropped onto the canvas
 const FIELD_DROP_DEFAULTS: Record<string, ElementProps> = {
   photo: { x: 50, y: 50, w: 150, h: 200 },
@@ -41,6 +46,8 @@ const FIELD_DROP_DEFAULTS: Record<string, ElementProps> = {
 
 const FIELD_KEYS: Partial<Record<ElementKey, string>> = {
   name: 'full_name', section: 'grade_level', qr: 'qr_code', barcode: 'barcode',
+  // Legacy subject/student identifiers remain readable in saved layouts until
+  // the planned backend column rename after role names are finalized.
   student_id: 'student_id', school_name: 'school_name', batch_name: 'batch_name',
   signature_line: 'signature_line',
 }
@@ -209,17 +216,16 @@ export const useLayoutConfig = ({ orderId, side: sideProp, onClose: _onClose }: 
     return ref
   }
 
-  const [importedFields, setImportedFields] = useState<ElementKey[]>([])
+  const [importedFields, setImportedFields] = useState<LayoutFieldOption[]>([])
   const [fieldLoadError, setFieldLoadError] = useState(false)
   useEffect(() => {
     let cancelled = false
     setImportedFields([])
     setFieldLoadError(false)
-    api.get<{ extra_data?: Record<string, unknown> }[]>(`/orders/${orderId}/students/`)
+    api.get<LayoutFieldOption[]>(`/orders/${orderId}/layout-fields/`)
       .then(({ data }) => {
         if (cancelled) return
-        const keys = new Set(data.flatMap(subject => Object.keys(subject.extra_data ?? {})))
-        setImportedFields(Array.from(keys, key => `extra:${key}` as const))
+        setImportedFields(data)
       })
       .catch(() => { if (!cancelled) setFieldLoadError(true) })
     return () => { cancelled = true }
