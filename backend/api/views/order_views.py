@@ -23,6 +23,7 @@ from api.models.user_profile import UserProfile
 from api.utils.permissions import check_order_access, check_student_access, OrderAction
 from api.utils.column_fields import buildFieldDescriptors, normalizeColumnKey
 import os
+import re
 import zipfile
 from io import BytesIO
 import threading
@@ -515,16 +516,51 @@ def parse_order_file(request):
         'section':    ['section', 'section / position', 'section/position', 'position'],
     }
 
+    COMBINED_GRADE_SECTION_KEYS = {
+        'grade/section', 'grade section', 'grade & section', 'grade and section',
+    }
+
+    def normalize_header(value):
+        value = str(value or '').strip().casefold()
+        value = re.sub(r'[\s_-]+', ' ', value)
+        return re.sub(r'\s*/\s*', '/', value).strip()
+
+    def split_grade_section(value):
+        raw = str(value or '').strip()
+        if not raw:
+            return '', ''
+
+        paired = re.match(
+            r'^\s*(?:grade\s*)?(.+?)\s*(?:/|\||;|,\s*|\s+[–—-]\s+)\s*(?:section\s*)?(.+?)\s*$',
+            raw,
+            re.IGNORECASE,
+        )
+        labeled = re.match(r'^\s*grade\s+(.+?)\s+section\s+(.+?)\s*$', raw, re.IGNORECASE)
+        match = paired or labeled
+        if not match:
+            grade_only = re.match(r'^\s*grade\s+(.+?)\s*$', raw, re.IGNORECASE)
+            section_only = re.match(r'^\s*section\s+(.+?)\s*$', raw, re.IGNORECASE)
+            if grade_only:
+                return grade_only.group(1).strip(), ''
+            if section_only:
+                return '', section_only.group(1).strip()
+            return raw, ''
+
+        grade = re.sub(r'^grade\s*', '', match.group(1), flags=re.IGNORECASE).strip()
+        section = re.sub(r'^section\s*', '', match.group(2), flags=re.IGNORECASE).strip()
+        return grade, section
+
     def map_row(row: dict) -> dict:
         result = {}
-        row_lower = {k.strip().lower(): v for k, v in row.items()}
+        row_lower = {normalize_header(k): v for k, v in row.items()}
 
         INTEGER_FIELDS = {'student_id', 'grade',}
 
         for standard_key, variants in COLUMN_MAP.items():
             for variant in variants:
-                if variant in row_lower:
-                    raw_val = row_lower[variant]
+                normalized_variant = normalize_header(variant)
+                if normalized_variant in row_lower:
+                    raw_val = row_lower[normalized_variant]
                     if raw_val:
                         str_val = str(raw_val).strip()
                         
@@ -540,22 +576,40 @@ def parse_order_file(request):
             else:
                 result[standard_key] = ''
 
+        combined_value = next(
+            (value for key, value in row_lower.items() if key in COMBINED_GRADE_SECTION_KEYS),
+            '',
+        )
+        combined_grade, combined_section = split_grade_section(combined_value)
+        if not result['grade']:
+            result['grade'] = combined_grade
+            if combined_grade:
+                try:
+                    result['grade'] = str(int(float(combined_grade)))
+                except (ValueError, TypeError):
+                    pass
+        if not result['section']:
+            result['section'] = combined_section
+
         if not result['name']:
-            first = str(row_lower.get('first_name', '') or row_lower.get('first name', '') or '').strip()
+            first = str(row_lower.get('first name', '') or '').strip()
             middle = str(
-                row_lower.get('middle_name', '') or row_lower.get('middle name', '')
+                row_lower.get('middle name', '')
                 or row_lower.get('middle initial', '') or row_lower.get('m.i.', '') or row_lower.get('mi', '')
                 or ''
             ).strip()
-            last  = str(row_lower.get('last_name', '')  or row_lower.get('last name', '')  or '').strip()
+            last  = str(row_lower.get('last name', '') or '').strip()
             if first or middle or last:
                 result['name'] = ' '.join(part for part in (first, middle, last) if part)
             
-        all_known_variants = {v for variants in COLUMN_MAP.values() for v in variants}
+        all_known_variants = {
+            normalize_header(v) for variants in COLUMN_MAP.values() for v in variants
+        }
         all_known_variants.update({
             'first_name', 'first name', 'middle_name', 'middle name', 'middle initial', 'm.i.', 'mi',
             'last_name', 'last name',
         })
+        all_known_variants.update(COMBINED_GRADE_SECTION_KEYS)
 
         def _to_str(val):
             if val is None:
@@ -577,7 +631,7 @@ def parse_order_file(request):
         result['extra_fields'] = {
             k.strip().lower().replace(' ', '_'): _to_str(v)
             for k, v in row.items()
-            if k.strip().lower() not in all_known_variants
+            if normalize_header(k) not in all_known_variants
         }   
         
         return result

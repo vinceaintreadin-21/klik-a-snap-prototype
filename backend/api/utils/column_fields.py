@@ -22,6 +22,13 @@ def normalizeColumnKey(name):
     return ' '.join(part for part in re.split(r'[_\-\s]+', value) if part)
 
 
+def isGradeSectionColumn(name):
+    """Recognize a combined grade/section source column as a composite field."""
+    normalized = normalizeColumnKey(name)
+    words = re.sub(r'[^a-z0-9]+', ' ', normalized).strip()
+    return words in {'grade section', 'grade level section'}
+
+
 def formatColumnLabel(name):
     """Humanize a source heading, uppercasing only standalone LRN and ID."""
     value = unicodedata.normalize('NFKC', str(name or '')).strip()

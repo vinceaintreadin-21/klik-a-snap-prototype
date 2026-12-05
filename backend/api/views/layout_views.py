@@ -13,6 +13,7 @@ from api.utils.column_fields import (
     SECTION_COLUMN_KEYS,
     NAME_COLUMN_KEYS,
     buildFieldDescriptors,
+    isGradeSectionColumn,
     normalizeColumnKey,
 )
 import cloudinary
@@ -200,11 +201,16 @@ def get_layout_fields(request, order_id):
     unique_keys = list(dict.fromkeys(source_keys))
     normalized = {key: normalizeColumnKey(key) for key in unique_keys}
     has_grade_section = any(
-        key in GRADE_COLUMN_KEYS or key in SECTION_COLUMN_KEYS
-        for key in normalized.values()
+        normalized[key] in GRADE_COLUMN_KEYS
+        or normalized[key] in SECTION_COLUMN_KEYS
+        or isGradeSectionColumn(key)
+        for key in unique_keys
     )
     consumed = NAME_COLUMN_KEYS | GRADE_COLUMN_KEYS | SECTION_COLUMN_KEYS
-    custom_keys = [key for key in unique_keys if normalized[key] not in consumed]
+    custom_keys = [
+        key for key in unique_keys
+        if normalized[key] not in consumed and not isGradeSectionColumn(key)
+    ]
     fields = []
     if has_grade_section:
         fields.append({'key': 'section', 'label': 'Grade - Section'})
