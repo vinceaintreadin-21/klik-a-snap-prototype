@@ -1,4 +1,5 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import {
     ChevronRight, CreditCard, CheckCircle2, RotateCcw,
@@ -26,6 +27,7 @@ interface ProofStudent {
 
 export default function InstitutionProofingPage() {
     const { orders, updateStatus } = useOrders()
+    const [searchParams, setSearchParams] = useSearchParams()
 
     // Proofing orders = those in PROOFING status
     const proofingOrders = orders.filter((o) => o.status === 'PROOFING')
@@ -77,7 +79,7 @@ export default function InstitutionProofingPage() {
         }
     }, [])
 
-    const openOrder = (order: any) => {
+    const openOrder = useCallback((order: any) => {
         setSelectedOrder(order)
         setStage('detail')
         setBatchApproved(false)
@@ -85,7 +87,16 @@ export default function InstitutionProofingPage() {
         setStudents([])
         setCardStatuses({})
         void fetchStudents(order.id)
-    }
+    }, [fetchStudents])
+
+    useEffect(() => {
+        const requestedOrderId = Number(searchParams.get('order'))
+        if (stage !== 'orders' || !requestedOrderId) return
+        const order = proofingOrders.find((candidate) => candidate.id === requestedOrderId)
+        if (!order) return
+        openOrder(order)
+        setSearchParams({}, { replace: true })
+    }, [openOrder, proofingOrders, searchParams, setSearchParams, stage])
 
     const handleApprove = (studentId: number) => {
         setCardStatuses((prev) => ({ ...prev, [studentId]: 'approved' }))
@@ -149,7 +160,6 @@ export default function InstitutionProofingPage() {
             <div className="flex flex-col min-h-full">
                 <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
                     <div className="flex items-center gap-3">
-                        <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Proofing & Approvals</h1>
                         <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">{proofingOrders.length} Orders</span>
                         {proofingOrders.length > 0 && (
                             <span className="bg-[#ffdad6] text-[#93000a] text-[11px] font-bold px-2.5 py-0.5 rounded-full">{proofingOrders.length} Pending</span>

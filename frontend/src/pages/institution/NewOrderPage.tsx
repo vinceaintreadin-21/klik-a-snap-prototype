@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo, useContext, type DragEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import {
@@ -9,6 +9,9 @@ import {
 import { cn } from '../../lib/utils'
 import api from '../../utils/api'
 import { useOrders } from '../../context/OrderContext'
+import { mapRosterValues } from '../../utils/rosterMapping'
+import { downloadRosterTemplate } from '../../utils/excelExports'
+import { InstitutionHeaderActionContext } from '../../components/layout/InstitutionHeaderActionContext'
 
 type OrderStep = 1 | 2 | 3
 
@@ -27,11 +30,103 @@ type PreviewRow = ImportedRow & {
     errors: string[]
 }
 
-const FULL_NAME_KEYS = ['full_name', 'name', 'fullname']
-const NAME_KEYS = [...FULL_NAME_KEYS, 'first_name', 'middle_name', 'last_name']
+type DuplicateFieldGroup = {
+    key: string
+    label: string
+    value: string
+    rowNumbers: number[]
+}
 
-function validateRow(row: ImportedRow): PreviewRow {
-    return { ...row, errors: row.name.trim() ? [] : ['Missing name'] }
+const NAME_KEYS = ['full_name', 'name', 'fullname', 'first_name', 'middle_name', 'middle_initial', 'm_i', 'mi', 'last_name']
+
+function isNameColumn(key: string) {
+    return NAME_KEYS.includes(key.replace(/__column_\d+$/i, '').toLowerCase().replace(/[.\s-]+/g, '_'))
+}
+
+function normalizeFieldKey(key: string) {
+    return key.replace(/__column_\d+$/i, '')
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .toLowerCase()
+        .replace(/[_.\-/]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+}
+
+function isPrimaryIdColumn(key: string) {
+    return ['student id', 'id number', 'id no', 'student number'].includes(normalizeFieldKey(key))
+}
+
+const NON_UNIQUE_FIELD_KEYWORDS = ['grade', 'section', 'department', 'office', 'position', 'level', 'year', 'strand', 'course']
+
+function isNonUniqueCategoryColumn(key: string) {
+    const normalized = normalizeFieldKey(key)
+    return NON_UNIQUE_FIELD_KEYWORDS.some((keyword) => normalized.includes(keyword))
+}
+
+function isGuardianColumn(key: string) {
+    const normalized = normalizeFieldKey(key)
+    return normalized.includes('parent') || normalized.includes('guardian')
+        || normalized.includes('emergency contact')
+        || (normalized.includes('contact') && ['person', 'name', 'number', 'phone', ' no'].some((label) => normalized.includes(label)))
+}
+
+function rowLastName(row: PreviewRow, columns: PreviewColumn[]) {
+    const explicitLastName = columns.find(({ key }) => ['last name', 'surname', 'family name'].includes(normalizeFieldKey(key)))
+    const explicitValue = explicitLastName ? String(row.values[explicitLastName.key] ?? '').trim() : ''
+    if (explicitValue) return explicitValue.toLowerCase()
+
+    const mapped = mapRosterValues(row.values).name.trim().split(/\s+/).filter(Boolean)
+    return mapped.length > 1 ? mapped[mapped.length - 1].toLowerCase() : ''
+}
+
+function findDuplicateFieldValues(rows: PreviewRow[], columns: PreviewColumn[]): DuplicateFieldGroup[] {
+    const groups: DuplicateFieldGroup[] = []
+    for (const column of columns) {
+        if (isPrimaryIdColumn(column.key) || isNonUniqueCategoryColumn(column.key)) continue
+        const values = new Map<string, { displayValue: string; rows: number[] }>()
+        for (const row of rows) {
+            const value = String(row.values[column.key] ?? '').trim().replace(/\s+/g, ' ')
+            if (!value) continue
+            const normalizedValue = value.toLowerCase()
+            const group = values.get(normalizedValue) ?? { displayValue: value, rows: [] }
+            group.rows.push(row.row)
+            values.set(normalizedValue, group)
+        }
+        for (const group of values.values()) {
+            if (group.rows.length <= 1) continue
+
+            const duplicatedRows = isGuardianColumn(column.key)
+                ? group.rows.filter((rowNumber) => {
+                    const row = rows.find((candidate) => candidate.row === rowNumber)
+                    if (!row) return false
+                    const lastName = rowLastName(row, columns)
+                    return !lastName || group.rows.some((otherRowNumber) => {
+                        if (otherRowNumber === rowNumber) return false
+                        const otherRow = rows.find((candidate) => candidate.row === otherRowNumber)
+                        return !otherRow || rowLastName(otherRow, columns) !== lastName
+                    })
+                })
+                : group.rows
+
+            if (duplicatedRows.length > 1) groups.push({ key: column.key, label: column.label, value: group.displayValue, rowNumbers: duplicatedRows })
+        }
+    }
+    return groups
+}
+
+function validateRows(rows: ImportedRow[]): PreviewRow[] {
+    const mapped = rows.map((row) => ({ row, roster: mapRosterValues(row.values) }))
+    const idCounts = new Map<string, number>()
+    for (const { roster } of mapped) {
+        const id = roster.student_id.trim()
+        if (id) idCounts.set(id, (idCounts.get(id) ?? 0) + 1)
+    }
+    return mapped.map(({ row, roster }) => {
+        const errors: string[] = []
+        if (!roster.name.trim()) errors.push('Missing name')
+        if (roster.student_id && (idCounts.get(roster.student_id) ?? 0) > 1) errors.push(`Duplicate ID number: ${roster.student_id}`)
+        return { ...row, name: roster.name, errors }
+    })
 }
 
 function PreviewRowEditor({ columns, row, onSave, onClose }: {
@@ -43,11 +138,8 @@ function PreviewRowEditor({ columns, row, onSave, onClose }: {
     const dialog = useRef<HTMLDialogElement>(null)
     const [values, setValues] = useState(row.values)
     const [manualName, setManualName] = useState(row.name)
-    const nameColumn = columns.find(({ key }) => NAME_KEYS.includes(key))
-    const fullName = FULL_NAME_KEYS.map((key) => values[key]?.trim()).find(Boolean)
-    const name = nameColumn
-        ? fullName || [values.first_name?.trim(), values.middle_name?.trim(), values.last_name?.trim()].filter(Boolean).join(' ')
-        : manualName.trim()
+    const nameColumn = columns.find(({ key }) => isNameColumn(key))
+    const name = mapRosterValues(values, manualName).name
     const focusKey = row.errors.length ? nameColumn?.key : columns[0]?.key
     const inputClass = 'w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100'
 
@@ -63,7 +155,10 @@ function PreviewRowEditor({ columns, row, onSave, onClose }: {
             className="m-auto w-[calc(100%_-_2rem)] max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/45">
             <form className="flex max-h-[85dvh] flex-col" onSubmit={(event) => {
                 event.preventDefault()
-                if (name) onSave(validateRow({ row: row.row, name, values }))
+                if (name) {
+                    const savedValues = nameColumn ? values : { ...values, 'Full Name': manualName.trim() }
+                    onSave({ row: row.row, name, values: savedValues, errors: [] })
+                }
             }}>
                 <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
                     <h2 id="row-editor-title" className="text-base font-semibold">Edit row {row.row}</h2>
@@ -117,12 +212,12 @@ function StepIndicator({ step, current }: { step: OrderStep; current: OrderStep 
     return (
         <div className="flex items-center gap-2">
             <div className={cn(
-                'w-9 h-9 rounded-full flex items-center justify-center text-[14px] font-bold transition-all',
+                'size-7 rounded-full flex shrink-0 items-center justify-center text-[11px] font-bold transition-all',
                 isDone || isActive ? 'bg-[#7e22ce] text-white' : 'bg-[#f1f5f9] text-[#9ba3af]'
             )}>
                 {isDone ? <Check size={16} /> : step}
             </div>
-            <span className={cn('text-[13px] font-medium',
+            <span className={cn('whitespace-nowrap text-[9px] font-medium sm:text-[10px]',
                 isActive ? 'text-[#7e22ce]' : isDone ? 'text-[#374151]' : 'text-[#9ba3af]')}>
                 {step === 1 ? 'Upload List' : step === 2 ? 'Review & Confirm' : 'Generate QR Codes'}
             </span>
@@ -131,12 +226,13 @@ function StepIndicator({ step, current }: { step: OrderStep; current: OrderStep 
 }
 
 function StepDivider({ done }: { done: boolean }) {
-    return <div className="flex-1 h-px mx-3" style={{ background: done ? '#7e22ce' : '#e2e8f0' }} />
+    return <div className="mx-1.5 h-px w-5 shrink-0 sm:w-7" style={{ background: done ? '#7e22ce' : '#e2e8f0' }} />
 }
 
 export default function NewOrderPage() {
     const navigate = useNavigate()
     const { addOrder } = useOrders()
+    const setHeaderAction = useContext(InstitutionHeaderActionContext)
 
     const [step, setStep] = useState<OrderStep>(1)
     const [batchName, setBatchName] = useState('')
@@ -148,6 +244,7 @@ export default function NewOrderPage() {
     const [page, setPage] = useState(1)
     const [showIssuesOnly, setShowIssuesOnly] = useState(false)
     const [editingRow, setEditingRow] = useState<PreviewRow | null>(null)
+    const [showDuplicateModal, setShowDuplicateModal] = useState(false)
     const [parseError, setParseError] = useState<string | null>(null)
     const [creatingOrder, setCreatingOrder] = useState(false)
     const [createdOrder, setCreatedOrder] = useState<any | null>(null)
@@ -156,19 +253,40 @@ export default function NewOrderPage() {
     const fileInputRef = useRef<HTMLInputElement>(null)
 
     const errorRows = parsedRows.filter((r) => r.errors.length > 0)
-    const validRows = parsedRows.filter((r) => r.errors.length === 0)
+    const duplicateGroups = useMemo(() => findDuplicateFieldValues(parsedRows, columns), [parsedRows, columns])
+    const duplicateInfoByRow = useMemo(() => {
+        const byRow = new Map<number, { labels: Set<string>; keys: Set<string> }>()
+        for (const group of duplicateGroups) {
+            for (const rowNumber of group.rowNumbers) {
+                const info = byRow.get(rowNumber) ?? { labels: new Set<string>(), keys: new Set<string>() }
+                info.labels.add(group.label)
+                info.keys.add(group.key)
+                byRow.set(rowNumber, info)
+            }
+        }
+        return byRow
+    }, [duplicateGroups])
+    const validRows = parsedRows.filter((row) => row.errors.length === 0 && !duplicateInfoByRow.has(row.row))
+    const incompleteRows = useMemo(() => parsedRows.filter((row) =>
+        row.errors.length > 0 || duplicateInfoByRow.has(row.row) || columns.some(({ key }) => !row.values[key]?.trim()),
+    ), [parsedRows, duplicateInfoByRow, columns])
+    const deferredRowCount = useMemo(() => new Set([
+        ...errorRows.map((row) => row.row),
+        ...duplicateInfoByRow.keys(),
+    ]).size, [errorRows, duplicateInfoByRow])
 
     const pageSize = 20
-    const previewRows = showIssuesOnly ? errorRows : parsedRows
+    const previewRows = showIssuesOnly ? incompleteRows : parsedRows
     const pageCount = Math.max(1, Math.ceil(previewRows.length / pageSize))
     const currentPage = Math.min(page, pageCount)
     const start = (currentPage - 1) * pageSize
     const visibleRows = previewRows.slice(start, start + pageSize)
 
     const handleSaveRow = (updatedRow: PreviewRow) => {
-        setParsedRows((rows) => rows.map((row) => row.row === updatedRow.row ? updatedRow : row))
+        setParsedRows((rows) => validateRows(rows.map((row) => row.row === updatedRow.row ? updatedRow : row)))
         setPage(currentPage)
         setEditingRow(null)
+        setShowDuplicateModal(false)
     }
 
     // ── Step 1: file selection ────────────────────────────────────────────────
@@ -179,7 +297,27 @@ export default function NewOrderPage() {
         setParsedRows([])
     }
 
-    const handleDrop = useCallback((e: React.DragEvent) => {
+    const startNewOrder = useCallback(() => {
+        setStep(1)
+        setBatchName('')
+        setFile(null)
+        setParsedRows([])
+        setColumns([])
+        setPage(1)
+        setShowIssuesOnly(false)
+        setEditingRow(null)
+        setParseError(null)
+        setCreatedOrder(null)
+        setDownloadedQR(false)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+    }, [])
+
+    useEffect(() => {
+        setHeaderAction(step === 1 ? { label: 'New Order', onClick: startNewOrder } : null)
+        return () => setHeaderAction(null)
+    }, [setHeaderAction, startNewOrder, step])
+
+    const handleDrop = useCallback((e: DragEvent) => {
         e.preventDefault()
         setIsDragOver(false)
         const f = e.dataTransfer.files[0]
@@ -209,7 +347,7 @@ export default function NewOrderPage() {
             return
           }
             setColumns(importedColumns)
-            setParsedRows(importedRows.map(validateRow))
+            setParsedRows(validateRows(importedRows))
             setPage(1)
             setShowIssuesOnly(false)
             setStep(2)
@@ -222,20 +360,33 @@ export default function NewOrderPage() {
     }
     // ── Step 2: create order ──────────────────────────────────────────────────
 
-    const handleCreateOrder = async () => {
-        if (!batchName.trim() || errorRows.length > 0 || validRows.length === 0) return
+    const handleCreateOrder = async (confirmDuplicateValues = false) => {
+        if (!batchName.trim() || parsedRows.length === 0) return
+        if (duplicateGroups.length > 0 && !confirmDuplicateValues) {
+            setShowDuplicateModal(true)
+            return
+        }
+        setShowDuplicateModal(false)
         setCreatingOrder(true)
         try {
             const res = await api.post('/orders/', {
                 batch_name: batchName.trim(),
                 school_name: batchName.trim(),
-                students: validRows.map((row) => ({
-                    name: row.name,
-                    extra_fields: row.values,
-                })),
+                students: parsedRows.map((row) => {
+                    const mapped = mapRosterValues(row.values)
+                    return {
+                        name: mapped.name,
+                        student_id: mapped.student_id,
+                        grade: mapped.grade,
+                        section: mapped.section,
+                        extra_fields: row.values,
+                        source_data: row.values,
+                        source_row_number: row.row,
+                    }
+                }),
             })
             const order = res.data?.order ?? res.data
-            setCreatedOrder(order)
+            setCreatedOrder({ ...order, client_total_rows: parsedRows.length })
             addOrder(order)
             setStep(3)
         } catch (err) {
@@ -269,54 +420,32 @@ export default function NewOrderPage() {
 
     return (
         <div className="flex flex-col min-h-full">
-            {/* Header */}
-            <div className="px-8 pt-7 pb-6 border-b border-[#eceef0] bg-white">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">New Order</h1>
+            <div className="flex flex-col gap-4 bg-[#f5f3ff] flex-1">
+                {/* Compact workflow strip; the page title lives in the shared top bar. */}
+                <div className="flex flex-wrap items-center justify-start gap-3 border-b border-[#e8ddf5] bg-white px-4 py-2 sm:gap-5 sm:px-6">
+                    <div className="shrink-0">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.7px] text-[#8735d0]">
+                            New Order · Step {step} of 3
+                        </p>
+                        <h2 className="text-[15px] font-semibold leading-tight text-[#27243a]">
+                            {step === 1 ? 'Upload list' : step === 2 ? 'Review data' : 'Generate QR codes'}
+                        </h2>
                     </div>
-                    <button onClick={() => navigate('/client/orders')}
-                        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#e2e8f0] text-[13px] text-[#64748b] hover:bg-[#f8fafc] transition-colors">
-                        <ArrowLeft size={14} />
-                        Cancel
-                    </button>
+                    <div className="ml-auto flex min-w-0 items-center">
+                        <StepIndicator step={1} current={step} />
+                        <StepDivider done={step > 1} />
+                        <StepIndicator step={2} current={step} />
+                        <StepDivider done={step > 2} />
+                        <StepIndicator step={3} current={step} />
+                    </div>
                 </div>
-            </div>
-
-            <div className="p-8 flex flex-col gap-6 bg-[#f5f3ff] flex-1">
-                {/* Stepper */}
-                <div className="flex items-center bg-white border border-[#e2e8f0] rounded-2xl px-8 py-5 shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
-                    <StepIndicator step={1} current={step} />
-                    <StepDivider done={step > 1} />
-                    <StepIndicator step={2} current={step} />
-                    <StepDivider done={step > 2} />
-                    <StepIndicator step={3} current={step} />
-                </div>
-
                 {/* ── STEP 1 ── */}
                 {step === 1 && (
-                    <div className="flex flex-col gap-4">
-                        <div className="flex gap-5">
-                            {/* Instructions sidebar */}
-                            <div className="w-[260px] shrink-0 bg-white border border-[#e2e8f0] rounded-2xl p-5 flex flex-col gap-3 self-start shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
-                                <h3 className="text-[14px] font-semibold text-[#0b1c30]">Instructions</h3>
-                                <p className="text-[13px] text-[#64748b] leading-5">
-                                    Upload your student roster to begin ID card generation. Ensure all required fields are present.
-                                </p>
-                                <div className="flex flex-col gap-2 pt-1">
-                                    <div className="flex items-center gap-2 text-[12px] text-[#64748b]">
-                                        <Info size={13} className="text-[#7e22ce] shrink-0" />Max file size: 25 MB
-                                    </div>
-                                    <div className="flex items-center gap-2 text-[12px] text-[#64748b]">
-                                        <FileText size={13} className="text-[#9ba3af] shrink-0" />Formats: .csv, .xlsx, .xls
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Upload area */}
-                            <div className="flex-1 flex flex-col gap-4">
+                    <div className="flex flex-col gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
+                        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+                            <div className="flex min-w-0 flex-col gap-4">
                                 {/* Batch name */}
-                                <div className="bg-white border border-[#e2e8f0] rounded-2xl p-5 shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
+                                <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
                                     <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px] block mb-2">
                                         Batch Name <span className="text-[#ba1a1a]">*</span>
                                     </label>
@@ -336,7 +465,7 @@ export default function NewOrderPage() {
                                     onDrop={handleDrop}
                                     onClick={() => !file && fileInputRef.current?.click()}
                                     className={cn(
-                                        'border-2 border-dashed rounded-2xl flex flex-col items-center justify-center min-h-[220px] transition-all cursor-pointer',
+                                        'min-h-[260px] border-2 border-dashed rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer',
                                         isDragOver ? 'border-[#7e22ce] bg-[#faf5ff]' :
                                             file ? 'border-[#22c55e] bg-[#f0fdf4] cursor-default' :
                                                 'border-[#e2e8f0] bg-white hover:border-[#7e22ce] hover:bg-[#f8faff] shadow-[0px_1px_2px_rgba(0,0,0,0.04)]'
@@ -364,7 +493,7 @@ export default function NewOrderPage() {
                                             <div className="w-14 h-14 rounded-2xl bg-[#f3e8ff] flex items-center justify-center mb-3">
                                                 <Upload size={24} className="text-[#7e22ce]" />
                                             </div>
-                                            <p className="text-[15px] font-semibold text-[#0b1c30]">Drag and drop your student list</p>
+                                            <p className="text-[15px] font-semibold text-[#0b1c30]">Drag and drop your subject list</p>
                                             <p className="text-[13px] text-[#9ba3af] mt-1">or click to browse from your computer</p>
                                             <button onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click() }}
                                                 className="mt-4 bg-[#7e22ce] text-white text-[14px] font-medium px-5 py-2.5 rounded-lg hover:bg-[#6b21a8] transition-colors">
@@ -374,6 +503,35 @@ export default function NewOrderPage() {
                                     )}
                                 </div>
                             </div>
+
+                            <aside className="flex flex-col gap-3 rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
+                                <div>
+                                    <h2 className="text-[13px] font-semibold text-[#0b1c30]">Your file needs these columns</h2>
+                                    <p className="mt-1 text-[10px] leading-4 text-[#777286]">Suggested fields only. Other spreadsheet columns are accepted.</p>
+                                </div>
+                                <ul className="space-y-2 text-[10px] text-[#514d60]">
+                                    {[
+                                        { label: 'ID number', optional: false },
+                                        { label: 'Last name', optional: false },
+                                        { label: 'First name', optional: false },
+                                        { label: 'Group (grade, department or office)', optional: false },
+                                        { label: 'Middle initial', optional: true },
+                                        { label: 'Section or position', optional: true },
+                                        { label: 'Emergency contact', optional: true },
+                                    ].map(({ label, optional }) => (
+                                        <li key={String(label)} className="flex items-start gap-2">
+                                            <span className="mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border border-[#d9c5ed] text-[8px] text-[#8735d0]">·</span>
+                                            <span>{label}{optional && <span className="text-[#8b8797]"> (optional)</span>}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div className="flex items-center gap-2 border-t border-[#f0eaf5] pt-3 text-[9px] text-[#777286]">
+                                    <Info size={12} className="shrink-0 text-[#8735d0]" /> Max 25 MB · .csv, .xlsx, .xls
+                                </div>
+                                <button type="button" onClick={() => void downloadRosterTemplate()} className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#eadcf9] bg-[#fbf8ff] px-3 py-2 text-[10px] font-semibold text-[#8735d0] hover:bg-[#f4eaff]">
+                                    <FileText size={12} /> Download template (.xlsx)
+                                </button>
+                            </aside>
                         </div>
 
                         {parseError && (
@@ -400,7 +558,7 @@ export default function NewOrderPage() {
 
                 {/* ── STEP 2 ── */}
                 {step === 2 && (
-                    <div className="flex min-w-0 flex-col gap-4">
+                    <div className="flex min-w-0 flex-col gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
                         {editingRow && (
                             <PreviewRowEditor key={editingRow.row} columns={columns} row={editingRow}
                                 onClose={() => setEditingRow(null)} onSave={handleSaveRow} />
@@ -418,6 +576,7 @@ export default function NewOrderPage() {
                                     <span className="flex items-center gap-1.5 text-emerald-700">
                                         <CheckCircle2 size={14} /> {validRows.length} valid
                                     </span>
+                                    {incompleteRows.length > 0 && <span className="flex items-center gap-1.5 text-amber-700"><AlertCircle size={14} /> {incompleteRows.length} incomplete</span>}
                                     {errorRows.length > 0 && (
                                         <span className="flex items-center gap-1.5 text-red-700">
                                             <AlertCircle size={14} /> {errorRows.length} {errorRows.length === 1 ? 'error' : 'errors'}
@@ -441,29 +600,47 @@ export default function NewOrderPage() {
                                     <tbody>
                                         {visibleRows.map((row) => {
                                             const hasError = row.errors.length > 0
+                                            const missingFields = columns.filter(({ key }) => !row.values[key]?.trim())
+                                            const missingFieldLabels = missingFields.map(({ label }) => label)
+                                            const hasMissingName = row.errors.includes('Missing name')
+                                            const otherErrors = row.errors.filter((error) => error !== 'Missing name')
+                                            const duplicateInfo = duplicateInfoByRow.get(row.row)
+                                            const repeatedFieldLabels = Array.from(duplicateInfo?.labels ?? [])
+                                            const statusDetails = [
+                                                ...(missingFieldLabels.length ? [`Missing fields: ${missingFieldLabels.join(', ')}`] : []),
+                                                ...(repeatedFieldLabels.length ? [`Repeated values: ${repeatedFieldLabels.join(', ')}`] : []),
+                                                ...otherErrors,
+                                                ...(hasMissingName && !missingFields.some(({ key }) => isNameColumn(key)) ? ['Missing name'] : []),
+                                            ]
+                                            const hasMissingFields = missingFields.length > 0
+                                            const hasDuplicateValues = repeatedFieldLabels.length > 0
                                             return (
                                                 <tr key={row.row} className={cn('group', hasError
                                                     ? 'bg-red-50 hover:bg-red-100/70'
+                                                    : hasMissingFields || hasDuplicateValues ? 'bg-amber-50/70 hover:bg-amber-100/70'
                                                     : 'odd:bg-white even:bg-slate-50 hover:bg-blue-50')}>
                                                     <th scope="row" className="border-b border-slate-100 px-4 py-2.5 text-left font-normal tabular-nums text-slate-500">
                                                         {row.row}
                                                     </th>
                                                     {columns.map(({ key }) => {
                                                         const value = row.values[key]
-                                                        const missingName = hasError && NAME_KEYS.includes(key) && !value?.trim()
+                                                        const isMissing = !value?.trim()
+                                                        const missingName = hasMissingName && isNameColumn(key) && isMissing
+                                                        const hasDuplicate = duplicateInfo?.keys.has(key) ?? false
                                                         return (
                                                             <td key={key} className={cn(
                                                                 'whitespace-nowrap border-b border-slate-100 px-4 py-2.5',
-                                                                missingName ? 'font-medium text-red-700' : value?.trim() ? 'text-slate-700' : 'text-slate-400',
+                                                                missingName ? 'font-medium text-red-700' : isMissing || hasDuplicate ? 'font-medium text-amber-700' : 'text-slate-700',
                                                             )}>
-                                                                {value?.trim() ? value : missingName ? 'Missing' : '—'}
+                                                                {isMissing ? 'Missing' : <>{value}{hasDuplicate && <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold text-amber-800">Duplicate</span>}</>}
                                                             </td>
                                                         )
                                                     })}
                                                     <td className="whitespace-nowrap border-b border-slate-100 px-4 py-2.5">
-                                                        <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
-                                                            hasError ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800')}>
-                                                            {hasError ? row.errors.join(', ') : 'Valid'}
+                                                        <span className={cn('inline-block max-w-[280px] truncate align-middle rounded-full px-2 py-0.5 text-xs font-medium',
+                                                            hasError ? 'bg-red-100 text-red-700' : hasMissingFields || hasDuplicateValues ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')}
+                                                            title={statusDetails.join(' · ')}>
+                                                            {statusDetails.length ? statusDetails.join(' · ') : 'Complete'}
                                                         </span>
                                                     </td>
                                                     <td className={cn('sticky right-0 border-b border-l border-slate-200 px-3 py-2 text-right',
@@ -483,7 +660,7 @@ export default function NewOrderPage() {
                                         {visibleRows.length === 0 && (
                                             <tr>
                                                 <td colSpan={columns.length + 3} className="px-5 py-8 text-center text-slate-500">
-                                                    {showIssuesOnly ? 'No rows need correction.' : 'No rows found in this worksheet.'}
+                                                    {showIssuesOnly ? 'No incomplete rows.' : 'No rows found in this worksheet.'}
                                                 </td>
                                             </tr>
                                         )}
@@ -513,7 +690,7 @@ export default function NewOrderPage() {
                                     <input type="checkbox" checked={showIssuesOnly}
                                         onChange={(event) => { setShowIssuesOnly(event.target.checked); setPage(1) }}
                                         className="size-4 accent-[#7e22ce]" />
-                                    Show errors only
+                                    Show incomplete rows
                                 </label>
                             </footer>
                         </section>
@@ -524,28 +701,63 @@ export default function NewOrderPage() {
                                 <ArrowLeft size={14} /> Back
                             </button>
                             <div className="flex items-center gap-3">
-                                {errorRows.length > 0 && (
-                                    <p className="text-[12px] text-[#b91c1c] font-medium">
-                                        Fix {errorRows.length} error{errorRows.length !== 1 ? 's' : ''} to continue
-                                    </p>
-                                )}
+                                {deferredRowCount > 0 && <p className="text-[12px] text-[#9a5c00] font-medium">{deferredRowCount} row{deferredRowCount === 1 ? '' : 's'} will be deferred for correction. Other rows can proceed now.</p>}
                                 <button
-                                    onClick={handleCreateOrder}
-                                    disabled={errorRows.length > 0 || creatingOrder || parsedRows.length === 0}
+                                    onClick={() => void handleCreateOrder()}
+                                    disabled={creatingOrder || parsedRows.length === 0}
                                     className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#7e22ce] text-white text-[13px] font-medium hover:bg-[#6b21a8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
                                     {creatingOrder
                                         ? <><Loader2 size={14} className="animate-spin" /> Creating Order…</>
-                                        : <>Create Order & Generate QR <ChevronRight size={14} /></>}
+                                        : <>Create Order{deferredRowCount ? ` · defer ${deferredRowCount} rows` : ''} <ChevronRight size={14} /></>}
                                 </button>
                             </div>
                         </div>
+                        {showDuplicateModal && (
+                            <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowDuplicateModal(false) }}>
+                                <section role="dialog" aria-modal="true" aria-labelledby="duplicate-review-title" className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#eadcf9] bg-white shadow-2xl">
+                                    <header className="flex items-start gap-3 border-b border-[#eee6f5] px-5 py-4">
+                                        <div className="mt-0.5 rounded-lg bg-amber-100 p-2 text-amber-700"><AlertCircle size={17} /></div>
+                                        <div className="min-w-0 flex-1">
+                                            <h2 id="duplicate-review-title" className="text-[15px] font-bold text-[#29263b]">Review repeated field values</h2>
+                                            <p className="mt-1 text-[11px] leading-5 text-[#777286]">Some non-ID values appear in more than one row. This can be intentional, such as shared grade, section, address, or guardian details.</p>
+                                        </div>
+                                        <button type="button" aria-label="Close duplicate review" onClick={() => setShowDuplicateModal(false)} className="rounded-md p-2 text-[#777286] hover:bg-[#f7f2fb]"><X size={16} /></button>
+                                    </header>
+                                    <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                                        <p className="mb-3 text-[10px] font-semibold uppercase tracking-wide text-[#777286]">{duplicateGroups.length} repeated field/value groups</p>
+                                        <div className="space-y-2">
+                                            {duplicateGroups.map((group, index) => (
+                                                <div key={`${group.key}-${group.value}-${index}`} className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5">
+                                                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                                        <p className="text-[11px] font-semibold text-[#514d60]">{group.label}: <span className="font-bold text-[#8b5700]">{group.value}</span></p>
+                                                        <span className="text-[9px] font-medium text-[#8b5700]">Repeated {group.rowNumbers.length} times</span>
+                                                    </div>
+                                                    <p className="mt-1 break-words text-[9px] text-[#777286]">Spreadsheet rows: {group.rowNumbers.join(', ')}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <p className="mt-4 rounded-lg border border-[#e7ddf1] bg-[#faf7fd] p-3 text-[10px] leading-5 text-[#696578]">Continuing submits the roster. Repeated values listed here will still be deferred for correction; repeated ID numbers are also deferred.</p>
+                                    </div>
+                                    <footer className="flex flex-wrap justify-end gap-2 border-t border-[#eee6f5] bg-[#fcfaff] px-5 py-3">
+                                        <button type="button" onClick={() => {
+                                            const firstDuplicateRow = duplicateGroups[0]?.rowNumbers[0]
+                                            const targetIndex = incompleteRows.findIndex((row) => row.row === firstDuplicateRow)
+                                            setShowIssuesOnly(true)
+                                            setPage(targetIndex >= 0 ? Math.floor(targetIndex / pageSize) + 1 : 1)
+                                            setShowDuplicateModal(false)
+                                        }} className="rounded-lg border border-[#ded4e9] bg-white px-3.5 py-2 text-[10px] font-semibold text-[#615b70] hover:bg-[#faf7fd]">Review rows</button>
+                                        <button type="button" disabled={creatingOrder} onClick={() => void handleCreateOrder(true)} className="rounded-lg bg-[#7e22ce] px-3.5 py-2 text-[10px] font-semibold text-white hover:bg-[#6b21a8] disabled:opacity-50">Continue · defer repeated rows</button>
+                                    </footer>
+                                </section>
+                            </div>
+                        )}
                     </div>
                 )}
 
                 {/* ── STEP 3 ── */}
                 {step === 3 && (
-                    <div className="flex flex-col items-center justify-center flex-1 gap-6 py-8">
-                        <div className="bg-white border border-[#e2e8f0] rounded-2xl p-10 flex flex-col items-center gap-5 w-[480px] shadow-[0px_4px_24px_rgba(0,74,198,0.08)]">
+                    <div className="flex flex-col items-center justify-center flex-1 gap-6 px-4 py-8 sm:px-6">
+                        <div className="w-full max-w-[480px] bg-white border border-[#e2e8f0] rounded-2xl p-6 sm:p-10 flex flex-col items-center gap-5 shadow-[0px_4px_24px_rgba(0,74,198,0.08)]">
                             <div className="w-20 h-20 rounded-2xl bg-[#f3e8ff] flex items-center justify-center">
                                 <QrCode size={40} className="text-[#7e22ce]" />
                             </div>
@@ -556,7 +768,9 @@ export default function NewOrderPage() {
                                 {[
                                     { label: 'Order ID', value: `#${createdOrder?.id ?? '—'}` },
                                     { label: 'Batch Name', value: batchName },
-                                    { label: 'Students', value: String(validRows.length) },
+                                    { label: 'Total rows', value: String(createdOrder?.client_total_rows ?? parsedRows.length) },
+                                    { label: 'Subjects ready', value: String(createdOrder?.ready_count ?? createdOrder?.student_count ?? 0) },
+                                    { label: 'Deferred for correction', value: String(createdOrder?.deferred_count ?? errorRows.length) },
                                     { label: 'Status', value: createdOrder?.status ?? 'PENDING' },
                                 ].map(({ label, value }) => (
                                     <div key={label} className="flex items-center justify-between text-[13px]">
@@ -565,7 +779,7 @@ export default function NewOrderPage() {
                                     </div>
                                 ))}
                             </div>
-                            <button
+                            {(createdOrder?.ready_count ?? createdOrder?.student_count ?? 0) > 0 && <button
                                 onClick={handleDownloadQR}
                                 disabled={downloadingQR || downloadedQR}
                                 className={cn(
@@ -577,12 +791,10 @@ export default function NewOrderPage() {
                                 {downloadedQR ? <><CheckCircle2 size={18} /> Downloaded Successfully</> :
                                     downloadingQR ? <><Loader2 size={18} className="animate-spin" /> Preparing…</> :
                                         <><Download size={18} /> Download QR Codes (.zip)</>}
-                            </button>
-                            <button
-                                onClick={() => navigate('/client/dashboard')}
-                                className="text-[13px] text-[#9ba3af] hover:text-[#374151] transition-colors">
-                                Return to Dashboard
-                            </button>
+                            </button>}
+                            {(createdOrder?.deferred_count ?? 0) > 0 && <button onClick={() => navigate(`/client/orders?order=${createdOrder.id}&tab=deferred`)} className="w-full rounded-xl border border-[#dfc5f6] px-4 py-2.5 text-[13px] font-semibold text-[#7834b5] hover:bg-[#faf5ff]">Fix {createdOrder.deferred_count} deferred rows</button>}
+                            <button onClick={() => navigate(`/client/orders?order=${createdOrder?.id ?? ''}`)} className="w-full rounded-xl bg-[#7e22ce] px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-[#6b21a8]">Go to Order</button>
+                            <button onClick={() => navigate('/client/orders')} className="text-[13px] text-[#9ba3af] hover:text-[#374151] transition-colors">Return to Orders</button>
                         </div>
                     </div>
                 )}

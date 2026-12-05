@@ -75,7 +75,6 @@ export default function InstitutionCoordinatorsPage() {
                 <div className="flex items-start justify-between">
                     <div>
                         <div className="flex items-center gap-3">
-                            <h1 className="text-[24px] font-bold text-[#0b1c30] leading-tight tracking-[-0.3px]">Coordinators</h1>
                             <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">{coords.length} Members</span>
                         </div>
                     </div>
