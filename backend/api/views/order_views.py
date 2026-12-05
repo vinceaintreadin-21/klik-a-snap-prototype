@@ -10,6 +10,7 @@ from api.services.id_engine import finalize_order_production
 from api.services.order_service import create_full_order
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from api.models.orders import Order
+from api.models.deferred_order_row import DeferredOrderRow
 from api.models.quality_event import QualityEvent
 from api.models.subjects import Subject
 from api.models.processing_attempt import ProcessingAttempt
@@ -27,6 +28,7 @@ from io import BytesIO
 import threading
 import json
 from django.utils import timezone
+from uuid import uuid4
 import requests
 import cloudinary
 
@@ -102,11 +104,19 @@ def _list_orders(request):
         orders = Order.objects.none()
 
         if profile.role == UserProfile.Role.ADMIN:
-            orders = Order.objects.annotate(total_students=Count('subjects'))
+            orders = Order.objects.annotate(
+                total_students=Count('subjects', distinct=True),
+                processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
+                qr_ready_count=Count('subjects', filter=Q(subjects__qr_code_url__gt=''), distinct=True),
+                deferred_count=Count('deferred_rows', filter=Q(deferred_rows__resolved_at__isnull=True), distinct=True),
+            )
 
         elif profile.role == UserProfile.Role.OPERATOR:
             orders = Order.objects.annotate(
-                total_students=Count('subjects')
+                total_students=Count('subjects', distinct=True),
+                processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
+                qr_ready_count=Count('subjects', filter=Q(subjects__qr_code_url__gt=''), distinct=True),
+                deferred_count=Count('deferred_rows', filter=Q(deferred_rows__resolved_at__isnull=True), distinct=True),
             ).filter(assigned_operator=request.user)
 
         elif profile.role == UserProfile.Role.INSTITUTION:
@@ -115,14 +125,20 @@ def _list_orders(request):
             except Exception:
                 return Response({'error': 'No institution linked to this account.'}, status=403)
             orders = Order.objects.annotate(
-                total_students=Count('subjects')
+                total_students=Count('subjects', distinct=True),
+                processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
+                qr_ready_count=Count('subjects', filter=Q(subjects__qr_code_url__gt=''), distinct=True),
+                deferred_count=Count('deferred_rows', filter=Q(deferred_rows__resolved_at__isnull=True), distinct=True),
             ).filter(institution=institution)
 
         elif profile.role == UserProfile.Role.COORDINATOR:
             if not profile.institution:
                 return Response({'error': 'No institution linked to this account.'}, status=403)
             orders = Order.objects.annotate(
-                total_students=Count('subjects')
+                total_students=Count('subjects', distinct=True),
+                processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
+                qr_ready_count=Count('subjects', filter=Q(subjects__qr_code_url__gt=''), distinct=True),
+                deferred_count=Count('deferred_rows', filter=Q(deferred_rows__resolved_at__isnull=True), distinct=True),
             ).filter(institution=profile.institution)
 
         if profile.role == UserProfile.Role.OPERATOR:
@@ -134,7 +150,7 @@ def _list_orders(request):
                 )
             )
             orders = orders.annotate(
-                processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED)),
+                processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
                 manual_review_count=Count('subjects', filter=(
                     Q(subjects__photo_status=Subject.PhotoStatus.MANUAL_REVIEW) |
                     (Q(status=Order.Status.PROOFING, subjects__photo_status=Subject.PhotoStatus.PENDING) &
@@ -158,8 +174,9 @@ def _list_orders(request):
                 ),
             )
         fields = [
-            'id', 'school_name', 'batch_name', 'status', 'created_at', 'deadline',
-            'submitted_for_client_at', 'total_students',
+            'id', 'school_name', 'batch_name', 'status', 'created_at', 'completed_at', 'deadline',
+            'submitted_for_client_at', 'total_students', 'processed_count',
+            'qr_ready_count', 'deferred_count',
         ]
         if profile.role == UserProfile.Role.OPERATOR:
             fields += [
@@ -287,8 +304,17 @@ def _create_order(request):
             'school_name': new_order.school_name,
             'batch_name': new_order.batch_name,
             'status': new_order.status,
-            'student_count': len(students),
-            'qr_generated': new_order.student_count,
+            'created_at': new_order.created_at,
+            'completed_at': new_order.completed_at,
+            'deadline': new_order.deadline,
+            'student_count': new_order.student_count,
+            'qr_generated': new_order.qr_generated_count,
+            'ready_count': new_order.qr_generated_count,
+            'qr_ready_count': new_order.qr_generated_count,
+            'processed_count': 0,
+            'qr_failed': new_order.qr_failed_count,
+            'deferred_count': new_order.deferred_count,
+            'total_rows': len(students),
             'message': 'Order created successfully.'
         }, status=201)
 
@@ -303,6 +329,8 @@ def start_processing(request, pk):
         return err
     if not order.layouts.filter(side='FRONT', background_image_url__isnull=False).exclude(background_image_url='').exists():
         return Response({'error': 'Save a front layout before starting photo processing.'}, status=400)
+    if order.deferred_rows.filter(resolved_at__isnull=True).exists():
+        return Response({'error': 'Resolve deferred roster rows before starting photo processing.'}, status=400)
     try:
         updated = Order.objects.filter(id=pk, status__in=['PENDING', 'FAILED', 'PROOFING']).update(status='PROCESSING')
         if not updated:
@@ -314,6 +342,95 @@ def start_processing(request, pk):
         return Response({'message': 'Processing started in the background', 'order_id': pk})
     except Exception as e:
         return Response({'error': str(e)}, status=500)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_deferred_order_rows(request, order_id):
+    order, err = check_order_access(request, order_id)
+    if err:
+        return err
+
+    rows = DeferredOrderRow.objects.filter(order=order, resolved_at__isnull=True).values(
+        'id', 'row_number', 'raw_data', 'errors', 'resolved_subject_id', 'created_at',
+    )
+    return Response(list(rows))
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def resolve_deferred_order_row(request, order_id, row_id):
+    order, err = check_order_access(request, order_id, action=OrderAction.EDIT_DEFERRED)
+    if err:
+        return err
+
+    try:
+        deferred = DeferredOrderRow.objects.select_related('resolved_subject').get(
+            pk=row_id, order=order,
+        )
+    except DeferredOrderRow.DoesNotExist:
+        return Response({'error': 'Deferred row not found'}, status=404)
+
+    if deferred.resolved_at:
+        return Response({'error': 'This row has already been resolved'}, status=409)
+
+    subject = deferred.resolved_subject
+    if subject is None:
+        name = str(request.data.get('name') or '').strip()
+        if not name:
+            return Response({'error': 'A subject name is required'}, status=400)
+
+        student_id = str(request.data.get('student_id') or '').strip() or f'KAS-{uuid4().hex}'
+        if Subject.objects.filter(order=order, student_id=student_id).exists():
+            return Response({'error': 'This ID number already exists in the order'}, status=400)
+
+        extra_data = request.data.get('extra_data', {})
+        if not isinstance(extra_data, dict):
+            return Response({'error': 'Extra subject data must be an object'}, status=400)
+
+        with transaction.atomic():
+            subject = Subject.objects.create(
+                order=order,
+                full_name=name,
+                student_id=student_id,
+                grade_level=str(request.data.get('grade') or ''),
+                section=str(request.data.get('section') or ''),
+                extra_data=extra_data,
+            )
+            deferred.resolved_subject = subject
+            deferred.save(update_fields=['resolved_subject', 'updated_at'])
+
+    if not subject.qr_code_url:
+        qr_result = bulk_generate_qr_codes([subject], order.id)
+        if qr_result['failed']:
+            return Response({
+                'error': 'The record was saved, but its QR code could not be generated. Retry after checking the connection.',
+                'qr_failed': True,
+            }, status=502)
+        subject.refresh_from_db()
+
+    now = timezone.now()
+    deferred.errors = []
+    deferred.resolved_at = now
+    deferred.save(update_fields=['errors', 'resolved_at', 'updated_at'])
+    QualityEvent.objects.filter(
+        order=order,
+        stage=QualityEvent.Stage.DATA_VALIDATION,
+        resolved_at__isnull=True,
+        details__row=deferred.row_number,
+    ).update(resolved_at=now)
+    order.student_count = order.subjects.count()
+    order.save(update_fields=['student_count', 'updated_at'])
+
+    return Response({
+        'id': deferred.id,
+        'subject_id': subject.id,
+        'student_id': subject.student_id,
+        'full_name': subject.full_name,
+        'qr_code_url': subject.qr_code_url,
+        'resolved_at': deferred.resolved_at,
+        'deferred_count': order.deferred_rows.filter(resolved_at__isnull=True).count(),
+    })
     
 @api_view(['POST']) 
 @permission_classes([IsAuthenticated])
@@ -392,10 +509,10 @@ def parse_order_file(request):
     sheet_name = request.data.get('sheet_name', None)
 
     COLUMN_MAP = {
-            'name':       ['full name', 'full_name', 'fullname', 'name'],
+        'name':       ['full name', 'full_name', 'fullname', 'name'],
         'student_id': ['student_id', 'student id', 'studentid', 'id_number', 'id number'],
-        'grade':      ['grade', 'grade level', 'grade_level'],
-        'section':    ['section'],
+        'grade':      ['grade', 'grade level', 'grade_level', 'group'],
+        'section':    ['section', 'section / position', 'section/position', 'position'],
     }
 
     def map_row(row: dict) -> dict:
@@ -425,14 +542,19 @@ def parse_order_file(request):
 
         if not result['name']:
             first = str(row_lower.get('first_name', '') or row_lower.get('first name', '') or '').strip()
-            middle = str(row_lower.get('middle_name', '') or row_lower.get('middle name', '') or '').strip()
+            middle = str(
+                row_lower.get('middle_name', '') or row_lower.get('middle name', '')
+                or row_lower.get('middle initial', '') or row_lower.get('m.i.', '') or row_lower.get('mi', '')
+                or ''
+            ).strip()
             last  = str(row_lower.get('last_name', '')  or row_lower.get('last name', '')  or '').strip()
             if first or middle or last:
                 result['name'] = ' '.join(part for part in (first, middle, last) if part)
             
         all_known_variants = {v for variants in COLUMN_MAP.values() for v in variants}
         all_known_variants.update({
-            'first_name', 'first name', 'middle_name', 'middle name', 'last_name', 'last name',
+            'first_name', 'first name', 'middle_name', 'middle name', 'middle initial', 'm.i.', 'mi',
+            'last_name', 'last name',
         })
 
         def _to_str(val):
@@ -496,7 +618,7 @@ def parse_order_file(request):
             if not name:
                 name = ' '.join(
                     normalized_values.get(key, '').strip()
-                    for key in ('first name', 'middle name', 'last name')
+                    for key in ('first name', 'middle name', 'middle initial', 'm.i.', 'mi', 'last name')
                     if normalized_values.get(key, '').strip()
                 )
             preview_rows.append({'row': row_number, 'name': name, 'values': values})
@@ -596,7 +718,7 @@ def parse_order_file(request):
                 if not name:
                     name = ' '.join(
                         normalized_values.get(key, '').strip()
-                        for key in ('first name', 'middle name', 'last name')
+                    for key in ('first name', 'middle name', 'middle initial', 'm.i.', 'mi', 'last name')
                         if normalized_values.get(key, '').strip()
                     )
 

@@ -7,7 +7,7 @@ from api.views.order_views import (
     download_qr_codes, get_student_qr, upload_photos, 
     parse_order_file, update_order, check_duplicate_order, 
     download_id_cards, generate_test_photos, download_print_sheets, download_print_sheets_pdf,
-    get_manual_review_summary,
+    get_manual_review_summary, get_deferred_order_rows, resolve_deferred_order_row,
 )
 
 from api.views.subject_views import (
@@ -29,7 +29,7 @@ from api.views.institution_views import (
     get_institutions, create_institution, institution_detail,
     update_institution, get_institution_orders,
     get_my_institution, update_my_institution, change_my_password, 
-    invite_coordinator, list_coordinators 
+    invite_coordinator, list_coordinators, resend_coordinator_invite,
 )
 
 from api.views.analytics_views import (
@@ -68,6 +68,8 @@ urlpatterns = [
 
     # Student routes
     path('orders/<int:order_id>/students/', student_detail_controller, name='order-students'),
+    path('orders/<int:order_id>/deferred-rows/', get_deferred_order_rows, name='deferred-order-rows'),
+    path('orders/<int:order_id>/deferred-rows/<int:row_id>/resolve/', resolve_deferred_order_row, name='resolve-deferred-order-row'),
     path('orders/<int:pk>/process/', start_processing, name='process-order'),
     path('orders/<int:pk>/complete/', complete_order, name='complete-order'),
     
@@ -139,6 +141,7 @@ urlpatterns = [
 
     path('institution/coordinators/', list_coordinators, name='list-coordinators'),
     path('institution/coordinators/invite/', invite_coordinator, name='invite-coordinator'),
+    path('institution/coordinators/<int:coordinator_id>/resend-invite/', resend_coordinator_invite, name='resend-coordinator-invite'),
 
     path('coordinator/join/<uuid:token>/', validate_invite, name='validate-invite'),   # GET
     path('coordinator/join/<uuid:token>/accept/', accept_invite, name='accept-invite'),

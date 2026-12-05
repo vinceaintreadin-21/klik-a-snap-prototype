@@ -16,6 +16,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from api.utils.emails import send_transactional_email 
 from django.db import transaction
 from api.models.orders import Order
+import uuid
 
 
 
@@ -474,6 +475,52 @@ def invite_coordinator(request):
         'expires_at': invite.expires_at,
     }, status=201)
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def resend_coordinator_invite(request, coordinator_id):
+    try:
+        institution = request.user.institution
+    except Exception:
+        return Response({'error': 'No institution linked to this account'}, status=403)
+
+    profile = UserProfile.objects.filter(
+        user_id=coordinator_id,
+        institution=institution,
+        role=UserProfile.Role.COORDINATOR,
+    ).select_related('user').first()
+    if profile is None:
+        return Response({'error': 'Coordinator not found'}, status=404)
+
+    try:
+        invite = CoordinatorInvite.objects.get(user=profile.user, institution=institution)
+    except CoordinatorInvite.DoesNotExist:
+        return Response({'error': 'No invitation exists for this coordinator'}, status=404)
+
+    if invite.is_used or profile.user.is_active:
+        return Response({'error': 'This coordinator has already accepted the invitation'}, status=400)
+
+    new_token = uuid.uuid4()
+    new_expiry = timezone.now() + timedelta(hours=168)
+    base_url = request.data.get('base_url', '').rstrip('/') or settings.FRONTEND_BASE_URL.rstrip('/')
+    invite_url = f"{base_url}/coordinator/join/{new_token}"
+    name = profile.user.first_name or profile.user.username
+    send_transactional_email(
+        subject='You have been invited as a Coordinator',
+        message=(
+            f"Hello {name},\n\n"
+            f"You have been invited to join {institution.name} as a Photo Day Coordinator on Klik-a-Snap.\n\n"
+            f"Click the link below to set your password and activate your account:\n"
+            f"{invite_url}\n\n"
+            f"This link expires in 7 days.\n\n"
+            f"Best regards,\nThe Klik-a-Snap Team"
+        ),
+        recipient_list=[profile.user.email],
+    )
+    invite.token = new_token
+    invite.expires_at = new_expiry
+    invite.save(update_fields=['token', 'expires_at'])
+    return Response({'message': 'Coordinator invitation resent', 'expires_at': invite.expires_at})
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_coordinators(request):
@@ -487,7 +534,8 @@ def list_coordinators(request):
         role=UserProfile.Role.COORDINATOR
     ).select_related('user').values(
         'user__id', 'user__first_name', 'user__email',
-        'is_active', 'created_at'
+        'is_active', 'created_at', 'user__is_active',
+        'user__invite__is_used', 'user__invite__expires_at',
     )
 
     return Response(list(coordinators))
