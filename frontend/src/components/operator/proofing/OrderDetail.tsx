@@ -36,8 +36,8 @@ function Card({ student, selected, onSelect }: { student: DetailStudent; selecte
       config.border,
       selected && "ring-2 ring-purple-500 ring-offset-1",
     )}>
-      <div className="relative aspect-[1.586/1] overflow-hidden bg-slate-50">
-        {photoUrl ? <img src={photoUrl} alt={student.full_name} loading="lazy" className="h-full w-full object-cover" /> : (
+      <div className="relative aspect-[638/1012] overflow-hidden bg-slate-50">
+        {photoUrl ? <img src={photoUrl} alt={student.full_name} loading="lazy" className="h-full w-full object-contain" /> : (
           <div className="flex h-full flex-col items-center justify-center gap-1 p-3 text-center">
             <span className="text-lg">⚠️</span>
             <span className="text-[9px] text-slate-500">{student.fail_reason || "Proof not processed"}</span>
@@ -170,7 +170,7 @@ export default function OrderDetail({ order, onBack }: Props) {
             </div>
             <div className="mt-0.5 flex items-center gap-2 text-[8px] text-slate-400"><Users size={9} />{students.length.toLocaleString()} IDs{order.deadline && <><span>·</span><Calendar size={9} />Due {new Date(`${order.deadline}T00:00:00`).toLocaleDateString()}</>}</div>
           </div>
-          <div className="min-w-0 flex-[1_1_300px]">
+          <div className="min-w-0 flex-[2_1_460px] lg:max-w-none">
             <StageBar status={order.status as any} submittedForClient={!!submittedAt} />
           </div>
           <div className="ml-auto flex shrink-0 flex-col items-end">
@@ -212,7 +212,7 @@ export default function OrderDetail({ order, onBack }: Props) {
               : error ? <div className="py-14 text-center text-xs text-red-600">{error}</div>
                 : visible.length === 0 ? <div className="py-14 text-center text-xs text-slate-400">No IDs match this filter.</div>
                   : view === "grid" ? (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-8">
                       {visible.map(student => <Card key={student.id} student={student} selected={selectedId === student.id} onSelect={() => setSelectedId(student.id)} />)}
                     </div>
                   ) : (
