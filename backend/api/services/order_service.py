@@ -3,6 +3,7 @@ from uuid import uuid4
 import re
 
 from django.db import transaction
+from django.utils import timezone
 
 from api.models.deferred_order_row import DeferredOrderRow
 from api.models.orders import Order
@@ -179,12 +180,22 @@ def create_full_order(school_name, batch_name, student_list, institution=None, c
             if institution.status != Institution.Status.ACTIVE:
                 raise ValueError("Only active institutions can create orders")
 
+        contract_deadline = None
+        if institution is not None and institution.contract_ends_at is not None:
+            contract_end = institution.contract_ends_at
+            contract_deadline = (
+                timezone.localtime(contract_end).date()
+                if timezone.is_aware(contract_end)
+                else contract_end.date()
+            )
+
         new_order = Order.objects.create(
             school_name=school_name,
             batch_name=batch_name,
             student_count=len(valid_rows),
             institution=institution,
             source_columns=source_columns or [],
+            deadline=contract_deadline,
         )
 
         subjects = [

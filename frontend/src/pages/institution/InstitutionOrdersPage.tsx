@@ -274,10 +274,10 @@ export default function InstitutionOrdersPage() {
 
                 <section className="overflow-visible rounded-xl border border-[#dfc5f6] bg-white shadow-[0_2px_8px_rgba(91,33,182,0.05)]">
                     <div className="overflow-x-auto rounded-t-xl">
-                        <table className="w-full min-w-[860px] border-collapse">
+                        <table className="w-full min-w-[930px] border-collapse">
                             <thead>
                                 <tr className="bg-[#f1e9fa]">
-                                    {['Order', 'Batch', 'Status', 'Progress', 'Created', 'Next step', ''].map((label, index) => <th key={`${label}-${index}`} className="px-3 py-2.5 text-left text-[9px] font-bold uppercase tracking-[0.45px] text-[#684a86]">{label}</th>)}
+                                    {['Order', 'Batch', 'Status', 'Progress', 'Created', 'Deadline', 'Next step', ''].map((label, index) => <th key={`${label}-${index}`} className="px-3 py-2.5 text-left text-[9px] font-bold uppercase tracking-[0.45px] text-[#684a86]">{label}</th>)}
                                 </tr>
                             </thead>
                             <tbody>
@@ -302,6 +302,7 @@ export default function InstitutionOrdersPage() {
                                                 <p className="max-w-[220px] truncate text-[9px] text-[#777286]">{progress.label}</p>
                                             </td>
                                             <td className="whitespace-nowrap px-3 py-3 text-[9px] text-[#777286]">{dateLabel(order.created_at)}</td>
+                                            <td className="whitespace-nowrap px-3 py-3 text-[9px] text-[#777286]">{dateLabel(order.deadline)}</td>
                                             <td className="px-3 py-3"><button onClick={nextAction.action} className={cn('whitespace-nowrap rounded-md px-2.5 py-1.5 text-[9px] font-semibold', nextAction.primary ? 'bg-[#9637e8] text-white hover:bg-[#8025ce]' : 'border border-[#dfc5f6] text-[#7834b5] hover:bg-[#faf5ff]')}>{nextAction.label}</button></td>
                                             <td className="relative px-3 py-3 text-right">
                                                 <button aria-label={`Actions for order ${order.id}`} onClick={() => setMenuOrderId((active) => active === order.id ? null : order.id)} className="rounded-md border border-transparent p-1.5 text-[#787387] hover:border-[#e9def3] hover:bg-[#faf7fd]"><MoreVertical size={15} /></button>
@@ -318,7 +319,7 @@ export default function InstitutionOrdersPage() {
                                         </tr>
                                     )
                                 })}
-                                {pageData.length === 0 && <tr><td colSpan={7} className="px-4 py-12 text-center text-[11px] text-[#777286]">No orders match this view.</td></tr>}
+                                {pageData.length === 0 && <tr><td colSpan={8} className="px-4 py-12 text-center text-[11px] text-[#777286]">No orders match this view.</td></tr>}
                             </tbody>
                         </table>
                     </div>
@@ -337,7 +338,7 @@ export default function InstitutionOrdersPage() {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedOrder(null) }}>
                     <section role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.id} details`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#dfc5f6] bg-white shadow-2xl">
                         <header className="flex items-start justify-between gap-4 border-b border-[#eee8f4] px-5 py-4">
-                            <div><h2 className="text-[15px] font-bold text-[#29263b]">Order #{selectedOrder.id} · {selectedOrder.batch_name}</h2><p className="mt-1 text-[10px] text-[#777286]">{selectedOrder.school_name} · {Number(selectedOrder.student_count ?? 0).toLocaleString()} subjects · {Number(selectedOrder.deferred_count ?? 0)} deferred</p></div>
+                            <div><h2 className="text-[15px] font-bold text-[#29263b]">Order #{selectedOrder.id} · {selectedOrder.batch_name}</h2><p className="mt-1 text-[10px] text-[#777286]">{selectedOrder.school_name} · {Number(selectedOrder.student_count ?? 0).toLocaleString()} subjects · {Number(selectedOrder.deferred_count ?? 0)} deferred · Deadline {dateLabel(selectedOrder.deadline)}</p></div>
                             <button aria-label="Close order details" onClick={() => setSelectedOrder(null)} className="rounded-md p-2 text-[#777286] hover:bg-[#f7f2fb]"><X size={16} /></button>
                         </header>
                         <div className="flex items-center gap-2 border-b border-[#eee8f4] px-5 py-3">
