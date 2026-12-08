@@ -943,7 +943,7 @@ function ReviewInterface({
   }, [reviewStudents])
 
   const unresolved = filtered.filter(s => !resolvedIds.has(s.id) && !rejectedIds.has(s.id))
-  const current = unresolved[0] ?? filtered[currentIdx]
+  const current = filtered[currentIdx] ?? filtered[0]
 
   useEffect(() => { setPhotoUnavailable(false) }, [current?.id])
 
