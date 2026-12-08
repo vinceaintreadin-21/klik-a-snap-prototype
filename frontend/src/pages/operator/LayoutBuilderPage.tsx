@@ -87,13 +87,15 @@ function OrderSelectionView({ onSelect }: { onSelect: (order: any) => void }) {
         <OperatorOrderTable
           orders={visible}
           onSelect={onSelect}
-          actionLabel="Open Layout"
+          actionLabel={(order) => order.has_layout ? 'Open Layout' : 'Set Up Layout'}
           headerClassName="bg-[#eee8fa] text-purple-800"
           statusClassName={(order) => orderStageBadge(order)}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((order) => (
+          {visible.map((order) => {
+            const hasLayout = Boolean(order.has_layout)
+            return (
             <div key={order.id} className="group flex min-w-0 flex-col justify-between rounded-xl border border-purple-100 bg-white p-4 shadow-sm transition-all hover:border-purple-300 hover:shadow-md">
               <div>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -120,11 +122,12 @@ function OrderSelectionView({ onSelect }: { onSelect: (order: any) => void }) {
                   onClick={() => onSelect(order)}
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-purple-700"
                 >
-                  Open Layout <ChevronRight size={14} />
+                  {hasLayout ? 'Open Layout' : 'Set Up Layout'} <ChevronRight size={14} />
                 </button>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

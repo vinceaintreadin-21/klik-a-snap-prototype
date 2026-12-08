@@ -62,7 +62,7 @@ export function CropOverlay({ crop, onChange }: CropOverlayProps) {
     dragRef.current = { mode, sx: e.clientX, sy: e.clientY, sc: { ...crop } }
   }
 
-  const handle = 'absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-sm z-20'
+  const handle = 'absolute w-3 h-3 bg-white border-2 border-purple-500 rounded-sm z-20'
 
   return (
     <div ref={containerRef} className="absolute inset-0 z-10">

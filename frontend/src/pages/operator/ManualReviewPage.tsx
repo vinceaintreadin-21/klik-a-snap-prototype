@@ -52,9 +52,9 @@ const ISSUE_LABELS: Record<IssueType, string> = {
 }
 
 const ISSUE_STRIP: Record<IssueType, string> = {
-  no_qr:        '#ef4444',
-  qr_not_found: '#f97316',
-  no_face:      '#64748b',
+  no_qr:        '#f97316',
+  qr_not_found: '#d97706',
+  no_face:      '#ec4899',
   error:        '#f43f5e',
 }
 
@@ -140,7 +140,7 @@ function CropOverlay({ crop, onChange }: { crop: CropBox; onChange: (c: CropBox)
     dragRef.current = { mode, sx: e.clientX, sy: e.clientY, sc: { ...crop } }
   }
 
-  const handle = 'absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-sm z-20'
+  const handle = 'absolute w-3 h-3 bg-white border-2 border-purple-500 rounded-sm z-20'
 
   return (
     <div ref={containerRef} className="absolute inset-0 z-10">
@@ -203,7 +203,8 @@ function PhotoViewer({
         {/* Issue badge */}
         <div className={cn(
           'absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[9px] font-semibold z-10',
-          issue === 'qr_not_found' ? 'border-amber-200 bg-amber-50 text-amber-800'
+          issue === 'no_qr' ? 'border-orange-200 bg-orange-50 text-orange-800'
+            : issue === 'qr_not_found' ? 'border-amber-200 bg-amber-50 text-amber-800'
             : issue === 'no_face' ? 'border-pink-200 bg-pink-50 text-pink-700'
               : 'border-red-200 bg-red-50 text-red-700',
         )}>
@@ -384,7 +385,7 @@ function QRLinkPanel({
             placeholder="Search by name or student ID…"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 placeholder:text-gray-400 transition-all"
+            className="w-full pl-8 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-100 focus:border-purple-300 placeholder:text-gray-400 transition-all"
           />
         </div>
 
@@ -395,26 +396,26 @@ function QRLinkPanel({
             <button key={s.id} onClick={() => setSelectedId(s.id)}
               className={cn(
                 'w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors',
-                s.id === selectedId ? 'bg-blue-50' : 'hover:bg-gray-50',
+                s.id === selectedId ? 'bg-purple-50' : 'hover:bg-gray-50',
               )}>
               <Avatar hue={HUES[i % HUES.length]} size={34} />
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] font-medium text-gray-900 truncate">{s.full_name}</div>
                 <div className="text-[11px] text-gray-400">{s.grade_level} · {s.student_id}</div>
               </div>
-              {s.id === selectedId && <Check size={14} className="text-blue-500 shrink-0" />}
+              {s.id === selectedId && <Check size={14} className="text-purple-600 shrink-0" />}
             </button>
           ))}
         </div>
 
         {selected && (
-          <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2.5">
+          <div className="flex items-center gap-2 bg-purple-50 border border-purple-100 rounded-xl px-3 py-2.5">
             <Avatar hue={HUES[results.findIndex(s => s.id === selectedId) % HUES.length]} size={28} />
             <div className="flex-1 min-w-0">
-              <div className="text-[12px] font-semibold text-blue-900 truncate">{selected.full_name}</div>
-              <div className="text-[11px] text-blue-500">{selected.grade_level}</div>
+              <div className="text-[12px] font-semibold text-purple-900 truncate">{selected.full_name}</div>
+              <div className="text-[11px] text-purple-700">{selected.grade_level}</div>
             </div>
-            <button onClick={() => setSelectedId(null)} className="text-blue-400 hover:text-blue-600">
+            <button onClick={() => setSelectedId(null)} className="text-purple-400 hover:text-purple-600">
               <X size={13} />
             </button>
           </div>
@@ -438,7 +439,7 @@ function QRLinkPanel({
           className={cn(
             'w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all',
             selectedId && !loading
-              ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-200'
+              ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-sm shadow-purple-200'
               : 'bg-gray-100 text-gray-400 cursor-not-allowed',
           )}>
           {loading ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
@@ -974,17 +975,17 @@ function ReviewInterface({
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-[#0f1117]">
-        <Loader2 size={24} className="text-blue-400 animate-spin" />
+      <div className="flex-1 flex items-center justify-center bg-[#f5f3ff]">
+        <Loader2 size={24} className="text-purple-500 animate-spin" />
       </div>
     )
   }
 
   if (!loading && unresolved.length === 0 && !loading) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-[#0f1117] text-white">
-        <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center">
-          <Check size={28} className="text-emerald-400" />
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 bg-[#f5f3ff] text-slate-900">
+        <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+          <Check size={28} className="text-emerald-600" />
         </div>
         <div className="text-lg font-semibold">
           {rejectedIds.size > 0
@@ -992,17 +993,17 @@ function ReviewInterface({
             : filter === 'all' ? 'All items resolved' : `All ${ISSUE_LABELS[filter as IssueType]} items resolved`}
         </div>
         {rejectedIds.size > 0 && (
-          <p className="text-sm text-white/70">Rejected photos still need replacements before the batch can be approved.</p>
+          <p className="text-sm text-slate-500">Rejected photos still need replacements before the batch can be approved.</p>
         )}
         <div className="flex gap-2">
           {filter !== 'all' && (
             <button onClick={() => { setFilter('all'); setCurrentIdx(0) }}
-              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors">
+              className="px-4 py-2 rounded-xl border border-purple-200 bg-white text-purple-700 hover:bg-purple-50 text-sm font-medium transition-colors">
               View all issues
             </button>
           )}
           <button onClick={onBack}
-            className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors">
+            className="px-4 py-2 rounded-xl border border-purple-200 bg-white text-purple-700 hover:bg-purple-50 text-sm font-medium transition-colors">
             Back to orders
           </button>
         </div>
@@ -1036,9 +1037,9 @@ function ReviewInterface({
           {FILTER_TABS.map(tab => {
             const count = tab.key === 'all' ? reviewStudents.length : tabCounts[tab.key as IssueType] ?? 0
             const selected = filter === tab.key
-            const pillStyle = tab.key === 'no_qr' ? 'border-purple-200 bg-purple-50 text-purple-800'
-              : tab.key === 'qr_not_found' ? 'border-violet-200 bg-violet-50 text-violet-800'
-                : tab.key === 'no_face' ? 'border-blue-200 bg-blue-50 text-blue-800'
+            const pillStyle = tab.key === 'no_qr' ? 'border-orange-200 bg-orange-50 text-orange-800'
+              : tab.key === 'qr_not_found' ? 'border-amber-200 bg-amber-50 text-amber-800'
+              : tab.key === 'no_face' ? 'border-pink-200 bg-pink-50 text-pink-800'
                   : tab.key === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800'
                     : 'border-slate-200 bg-slate-50 text-slate-700'
             return <button key={tab.key} onClick={() => { setFilter(tab.key); setCurrentIdx(0) }} className={cn('shrink-0 rounded-full border px-2 py-1 text-[8px] font-semibold', pillStyle, selected && 'ring-2 ring-purple-300')}>{tab.label} <span className="ml-0.5 opacity-70">{count}</span></button>
@@ -1097,10 +1098,17 @@ const emptyReviewSummary: ManualReviewSummary = {
 }
 
 const ISSUE_PILL_STYLES: Record<IssueType, string> = {
-  no_qr: 'bg-red-50 text-red-700',
+  no_qr: 'bg-orange-50 text-orange-800',
   qr_not_found: 'bg-amber-50 text-amber-800',
   no_face: 'bg-pink-50 text-pink-700',
   error: 'bg-rose-50 text-rose-700',
+}
+
+const ISSUE_CARD_STYLES: Record<IssueType, { border: string; label: string }> = {
+  no_qr: { border: 'border-orange-200', label: 'text-orange-800' },
+  qr_not_found: { border: 'border-amber-200', label: 'text-amber-800' },
+  no_face: { border: 'border-pink-200', label: 'text-pink-800' },
+  error: { border: 'border-rose-200', label: 'text-rose-800' },
 }
 
 function OrderQueue({ onSelect }: { onSelect: (order: any) => void }) {
@@ -1160,11 +1168,14 @@ function OrderQueue({ onSelect }: { onSelect: (order: any) => void }) {
               ['qr_not_found', Search],
               ['no_face', ScanFace],
               ['error', Bug],
-            ] as const).map(([reason, Icon]) => <article key={reason} className="rounded-lg border border-purple-200 bg-white p-2.5 shadow-sm">
-              <div className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wide text-purple-700"><Icon size={10} />{ISSUE_LABELS[reason]}</div>
+            ] as const).map(([reason, Icon]) => {
+              const accent = ISSUE_CARD_STYLES[reason]
+              return <article key={reason} className={cn('rounded-lg border bg-white p-2.5 shadow-sm', accent.border)}>
+              <div className={cn('flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wide', accent.label)}><Icon size={10} />{ISSUE_LABELS[reason]}</div>
               <p className="mt-1 text-lg font-bold leading-none text-slate-900">{summary.by_reason[reason].toLocaleString()}</p>
               <p className="mt-1 text-[8px] text-slate-500">photos</p>
-            </article>)}
+            </article>
+            })}
           </section>
 
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

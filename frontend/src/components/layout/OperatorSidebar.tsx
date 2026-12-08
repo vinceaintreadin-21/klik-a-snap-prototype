@@ -58,7 +58,7 @@ export default function OperatorSidebar(toggleProps: SidebarToggleProps) {
               className={cn(
                 'gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150',
                 active
-                  ? 'bg-blue-50 text-blue-700 font-medium'
+                  ? 'bg-purple-100 text-purple-700 font-semibold'
                   : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50 font-normal',
               )}
               trailing={badge ? (
@@ -68,13 +68,13 @@ export default function OperatorSidebar(toggleProps: SidebarToggleProps) {
               ) : null}
             >
               {active && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-blue-600 rounded-full" />
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-purple-600 rounded-full" />
               )}
               <item.icon
                 size={16}
                 className={cn(
                   'shrink-0 transition-colors',
-                  active ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600',
+                  active ? 'text-purple-600' : 'text-gray-400 group-hover:text-gray-600',
                 )}
               />
             </SidebarNavButton>

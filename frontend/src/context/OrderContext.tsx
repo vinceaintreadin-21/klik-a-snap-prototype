@@ -97,7 +97,11 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       if (data.action === 'status_update') {
-        updateOrder({ id: data.id, status: data.status });
+        updateOrder({
+          id: data.id,
+          status: data.status,
+          ...(typeof data.processing_paused === 'boolean' ? { processing_paused: data.processing_paused } : {}),
+        });
         void refreshOrders().catch(() => console.error('Could not refresh order actions'));
 
         if (data.status === 'PROOFING' && data.processed !== undefined) {

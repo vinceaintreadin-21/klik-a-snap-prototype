@@ -116,12 +116,12 @@ function studentToEntry(s: any, idx: number): StreamEntry {
 function ConfidenceBar({ pct }: { pct: number }) {
   const color =
     pct >= 90 ? 'bg-emerald-500'
-    : pct >= 75 ? 'bg-blue-500'
+    : pct >= 75 ? 'bg-purple-500'
     : pct >= 60 ? 'bg-amber-400'
     : 'bg-red-400'
   const textColor =
     pct >= 90 ? 'text-emerald-600'
-    : pct >= 75 ? 'text-blue-600'
+    : pct >= 75 ? 'text-purple-600'
     : pct >= 60 ? 'text-amber-500'
     : 'text-red-500'
 
@@ -142,7 +142,7 @@ function StatusBadge({ status }: { status: StreamEntry['status'] }) {
     <span className={cn(
       'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wide border',
       status === 'matched'      && 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      status === 'processing'   && 'bg-blue-50 text-blue-600 border-blue-200',
+      status === 'processing'   && 'bg-purple-50 text-purple-700 border-purple-200',
       status === 'needs-review' && 'bg-red-50 text-red-600 border-red-200',
       status === 'error'        && 'bg-red-50 text-red-700 border-red-200',
     )}>
@@ -403,7 +403,7 @@ function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
 // ─── Live Pipeline (view 2) ───────────────────────────────────────────────────
 
 function LivePipeline({ order }: { order: any }) {
-  const { progress, currentStage, connectOrderSocket } = useOrders()
+  const { progress, currentStage, connectOrderSocket, updateOrder } = useOrders()
   const navigate = useNavigate()
 
   const p = progress[order.id] ?? { processed: 0, manual_review: 0, total: order.student_count }
@@ -413,7 +413,9 @@ function LivePipeline({ order }: { order: any }) {
   const [filter,      setFilter]      = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | StreamEntry['status']>('all')
   const [view, setView] = useState<ViewMode>('list')
-  const [paused,      setPaused]      = useState(false)
+  const paused = Boolean(order.processing_paused)
+  const [pausePending, setPausePending] = useState(false)
+  const [pauseError, setPauseError] = useState<string | null>(null)
 
   // Track last-fetched count to only show newly arrived entries at top
   const lastFetchedCount = useRef(0)
@@ -473,6 +475,19 @@ function LivePipeline({ order }: { order: any }) {
     navigate('/operator/manual-review', { state: { orderId: order.id } })
   }
 
+  const toggleProcessingPause = async () => {
+    setPausePending(true)
+    setPauseError(null)
+    try {
+      const response = await api.post(`/orders/${order.id}/processing/pause/`, { paused: !paused })
+      updateOrder({ id: order.id, processing_paused: response.data.processing_paused })
+    } catch (error: any) {
+      setPauseError(error.response?.data?.error ?? 'Could not update processing state.')
+    } finally {
+      setPausePending(false)
+    }
+  }
+
   // Filtered entries for stream table
   const visible = entries.filter(e =>
     (statusFilter === 'all' || e.status === statusFilter) && (
@@ -495,7 +510,7 @@ function LivePipeline({ order }: { order: any }) {
               <RefreshCw size={13} className={cn('text-purple-600', order.status === 'PROCESSING' && !paused && 'animate-spin')} style={{ animationDuration: '3s' }} />
               <h2 className="text-xs font-semibold text-slate-800">Real-Time Stream</h2>
               {order.status === 'PROCESSING' && !paused && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">● LIVE</span>}
-              {paused && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500">POLLING PAUSED</span>}
+              {paused && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">PROCESSING PAUSED</span>}
             </div>
             <div className="flex items-center gap-1.5">
               <label className="relative">
@@ -574,8 +589,9 @@ function LivePipeline({ order }: { order: any }) {
 
           <section className="rounded-xl border border-purple-100 bg-white p-3 shadow-sm">
             <div className="flex items-center justify-between"><h3 className="text-[10px] font-bold text-slate-700">Processing</h3><span className={cn('rounded-full px-2 py-0.5 text-[8px] font-semibold', order.status === 'PROCESSING' && !paused ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-500')}>{order.status === 'PROCESSING' && !paused ? 'Running' : paused ? 'Paused' : order.status}</span></div>
-            <p className="mt-1 text-[8px] text-slate-500">{order.status === 'PROCESSING' && !paused ? 'Processing photos and matching subjects.' : paused ? 'Periodic polling is paused.' : 'Pipeline is currently idle.'}</p>
-            {order.status === 'PROCESSING' && <button type="button" onClick={() => setPaused(p => !p)} className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-purple-100 py-1.5 text-[8px] font-semibold text-slate-600 hover:bg-purple-50">{paused ? <><RefreshCw size={10} /> Resume polling</> : <><Pause size={10} /> Pause polling</>}</button>}
+            <p className="mt-1 text-[8px] text-slate-500">{order.status === 'PROCESSING' && !paused ? 'Processing photos and matching subjects.' : paused ? 'The worker will continue after the current photo.' : 'Pipeline is currently idle.'}</p>
+            {pauseError && <p role="alert" className="mt-2 rounded border border-red-100 bg-red-50 p-2 text-[8px] text-red-700">{pauseError}</p>}
+            {order.status === 'PROCESSING' && <button type="button" onClick={toggleProcessingPause} disabled={pausePending} className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-purple-100 py-1.5 text-[8px] font-semibold text-slate-600 hover:bg-purple-50 disabled:opacity-50">{pausePending ? <Loader2 size={10} className="animate-spin" /> : paused ? <><RefreshCw size={10} /> Resume this order</> : <><Pause size={10} /> Pause this order</>}</button>}
           </section>
 
           <button type="button" onClick={() => navigate('/operator/dashboard')} className="flex items-center justify-center gap-1.5 rounded-lg border border-purple-100 bg-white py-2 text-[9px] font-semibold text-slate-600 shadow-sm hover:bg-purple-50"><ChevronLeft size={12} />Back to Dashboard</button>

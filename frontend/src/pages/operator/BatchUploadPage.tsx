@@ -7,13 +7,13 @@ import { useOrderSelection } from '../../hooks/useOrderSelection'
  * Data: real API via OrderContext + axios
  */
 
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useOrders } from '../../context/OrderContext'
 import api from '../../utils/api'
 import {
   CheckCircle2, ChevronRight, ChevronLeft, Users, Calendar,
-  Upload, Copy, X, Info, Loader2, Search,
+  Upload, Copy, X, Info, Loader2, Search, ZoomIn, ZoomOut, Trash2,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
@@ -26,9 +26,18 @@ interface UploadedFile {
   name: string
   size: string
   status: 'ok' | 'duplicate' | 'error' | 'too_large'
+  /** True only when this upload created a new persistent order photo record. */
+  counted?: boolean
+  photoId?: number
+  previewUrl?: string
+  photoLinked?: boolean
   reason?: string
   /** hue for the placeholder thumbnail gradient */
   hue: number
+}
+
+function releaseLocalPreview(file: UploadedFile) {
+  if (file.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(file.previewUrl)
 }
 
 // ── Step Indicator ────────────────────────────────────────────────────────────
@@ -77,55 +86,27 @@ function StepIndicator({ current }: { current: Step }) {
 
 // ── Photo thumbnail ───────────────────────────────────────────────────────────
 
-function PhotoThumb({ file, onRemove }: { file: UploadedFile; onRemove: (id: string) => void }) {
+function PhotoThumb({ file, onOpen }: { file: UploadedFile; onOpen: (file: UploadedFile) => void }) {
   const statusLabel = file.status === 'ok' ? 'Uploaded'
     : file.status === 'duplicate' ? 'Duplicate'
       : file.status === 'too_large' ? 'Too large' : 'Upload failed'
   return (
-    <div className={cn('group relative overflow-hidden rounded-lg border bg-white transition-shadow hover:shadow-sm', file.status === 'ok' ? 'border-purple-100' : file.status === 'duplicate' ? 'border-amber-200' : 'border-red-200')}>
-      {/* Colour placeholder */}
-      <div
-        className="w-full aspect-square"
-        style={{ background: `linear-gradient(135deg, hsl(${file.hue},40%,80%), hsl(${file.hue},50%,65%))` }}
-      >
-        <div className="w-full h-full flex items-end justify-center pb-1 opacity-30">
-          {/* Silhouette */}
-          <svg viewBox="0 0 40 50" width="55%" fill="white">
-            <circle cx="20" cy="14" r="10" />
-            <ellipse cx="20" cy="42" rx="16" ry="14" />
-          </svg>
-        </div>
+    <button
+      type="button"
+      onClick={() => onOpen(file)}
+      aria-label={`View ${file.name}, ${statusLabel}`}
+      className={cn('group relative block w-full overflow-hidden rounded-lg border bg-white text-left transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-purple-400', file.status === 'ok' ? 'border-purple-100' : file.status === 'duplicate' ? 'border-amber-200' : 'border-red-200')}
+    >
+      <div className="relative aspect-[4/5] w-full bg-purple-100">
+        {file.previewUrl ? <img src={file.previewUrl} alt={file.name} className="h-full w-full object-contain" /> : (
+          <div className="flex h-full items-end justify-center pb-1 opacity-40" style={{ background: `linear-gradient(135deg, hsl(${file.hue},40%,80%), hsl(${file.hue},50%,65%))` }}>
+            <svg viewBox="0 0 40 50" width="55%" fill="white" aria-hidden="true"><circle cx="20" cy="14" r="10" /><ellipse cx="20" cy="42" rx="16" ry="14" /></svg>
+          </div>
+        )}
+        <span className={cn('absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full shadow', file.status === 'ok' ? 'bg-emerald-500' : file.status === 'duplicate' ? 'bg-amber-400' : 'bg-red-500')}>
+          {file.status === 'ok' ? <CheckCircle2 size={11} className="text-white" /> : file.status === 'duplicate' ? <Copy size={9} className="text-white" /> : <X size={10} className="text-white" strokeWidth={3} />}
+        </span>
       </div>
-
-      {/* Status badge */}
-      <div className="absolute top-1.5 right-1.5">
-        {file.status === 'ok' && (
-          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 shadow">
-            <CheckCircle2 size={11} className="text-white" />
-          </div>
-        )}
-        {(file.status === 'error' || file.status === 'too_large') && (
-          <div className="w-5 h-5 bg-red-500 rounded-full flex items-center justify-center shadow">
-            <X size={10} className="text-white" strokeWidth={3} />
-          </div>
-        )}
-        {file.status === 'duplicate' && (
-          <div className="w-5 h-5 bg-amber-400 rounded-full flex items-center justify-center shadow">
-            <Copy size={9} className="text-white" />
-          </div>
-        )}
-      </div>
-
-      {/* Hover remove */}
-      <button
-        onClick={() => onRemove(file.id)}
-        aria-label={`Remove ${file.name}`}
-        className="absolute left-1.5 top-1.5 hidden h-5 w-5 items-center justify-center rounded-full bg-black/50 group-hover:flex"
-      >
-        <X size={9} className="text-white" />
-      </button>
-
-      {/* Label */}
       <div className="border-t border-purple-50 p-2">
         <div className="flex items-center justify-between gap-1">
           <p className="truncate text-[9px] font-medium leading-none text-slate-700">{file.name}</p>
@@ -140,7 +121,7 @@ function PhotoThumb({ file, onRemove }: { file: UploadedFile; onRemove: (id: str
           {statusLabel}{file.reason ? ` · ${file.reason}` : ''}
         </p>
       </div>
-    </div>
+    </button>
   )
 }
 
@@ -167,7 +148,7 @@ function Step1({
   })
   const uploadCount = (order: any) => Math.min(
     order.student_count ?? 0,
-    order.uploaded_count ?? uploadCounts[order.id] ?? 0,
+    (order.uploaded_count ?? 0) + (uploadCounts[order.id] ?? 0),
   )
   const progress = (order: any) => order.student_count > 0
     ? Math.round(uploadCount(order) * 100 / order.student_count)
@@ -273,13 +254,17 @@ function Step1({
 function Step2({
   order,
   files,
+  uploadedCount,
   onFilesAdd,
   onFileRemove,
+  onFileReplace,
 }: {
   order: any
   files: UploadedFile[]
+  uploadedCount: number
   onFilesAdd: (f: UploadedFile[]) => void
-  onFileRemove: (id: string) => void
+  onFileRemove: (file: UploadedFile) => Promise<void>
+  onFileReplace: (previous: UploadedFile, replacement: UploadedFile) => void
 }) {
   const MAX_FILE_SIZE = 5 * 1024 * 1024
   const MAX_FILES_PER_UPLOAD = 500
@@ -289,8 +274,14 @@ function Step2({
   const [photoFilter, setPhotoFilter] = useState<'all' | 'attention' | 'uploaded'>('all')
   const [uploading, setUploading] = useState(false)
   const [limitNotice, setLimitNotice] = useState<string | null>(null)
+  const [selectedPhoto, setSelectedPhoto] = useState<UploadedFile | null>(null)
+  const [zoom, setZoom] = useState(100)
+  const [photoActionError, setPhotoActionError] = useState<string | null>(null)
+  const [photoActionBusy, setPhotoActionBusy] = useState(false)
+  const replacementInputRef = useRef<HTMLInputElement>(null)
 
-  const uploaded = files.filter(f => f.status === 'ok').length
+  const uploaded = uploadedCount
+  const uploadedInCurrentView = files.filter(file => file.status === 'ok').length
   const dups     = files.filter(f => f.status === 'duplicate').length
   const errors   = files.filter(f => f.status === 'error' || f.status === 'too_large').length
   const tooLarge = files.filter(f => f.status === 'too_large').length
@@ -336,6 +327,7 @@ function Step2({
           size: fileSize,
           status: 'too_large',
           reason: 'Over 5 MB',
+          previewUrl: URL.createObjectURL(file),
           hue: hues[i % hues.length],
         })
         continue
@@ -347,6 +339,7 @@ function Step2({
           size: fileSize,
           status: 'error',
           reason: 'Not an image',
+          previewUrl: URL.createObjectURL(file),
           hue: hues[i % hues.length],
         })
         continue
@@ -358,7 +351,8 @@ function Step2({
         const { data } = await api.post(`/orders/${order.id}/photos/upload/`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         })
-        if (!data?.uploaded?.some((upload: { file?: string }) => upload.file === file.name)) {
+        const uploadedPhoto = data?.uploaded?.find((upload: { file?: string }) => upload.file === file.name)
+        if (!uploadedPhoto) {
           throw new Error(data?.failed?.[0]?.error ?? 'The server did not store this photo.')
         }
         newEntries.push({
@@ -366,6 +360,9 @@ function Step2({
           name:   file.name,
           size:   fileSize,
           status: 'ok',
+          counted: uploadedPhoto.counted !== false,
+          photoId: uploadedPhoto.photo_id,
+          previewUrl: uploadedPhoto.url,
           hue:    hues[i % hues.length],
         })
       } catch (err: any) {
@@ -376,6 +373,7 @@ function Step2({
           size:   fileSize,
           status: isDuplicate ? 'duplicate' : 'error',
           reason: err.response?.data?.error ?? err.message ?? undefined,
+          previewUrl: URL.createObjectURL(file),
           hue:    hues[i % hues.length],
         })
       }
@@ -383,6 +381,72 @@ function Step2({
 
     onFilesAdd(newEntries)
     setUploading(false)
+  }
+
+  const handleReplaceSelected = async (replacement: File | undefined) => {
+    if (!replacement || !selectedPhoto) return
+    if (replacement.size > MAX_FILE_SIZE) {
+      setPhotoActionError('Replacement photo must be 5 MB or smaller.')
+      return
+    }
+    if (!replacement.type.startsWith('image/')) {
+      setPhotoActionError('Choose an image file to replace this photo.')
+      return
+    }
+
+    setPhotoActionBusy(true)
+    setPhotoActionError(null)
+    const formData = new FormData()
+    formData.append('file', replacement)
+    try {
+      let uploadedPhoto: any
+      if (selectedPhoto.photoId) {
+        const { data } = await api.put(`/orders/${order.id}/photos/${selectedPhoto.photoId}/`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        uploadedPhoto = { ...data, counted: selectedPhoto.counted }
+      } else {
+        formData.delete('file')
+        formData.append('files', replacement)
+        const { data } = await api.post(`/orders/${order.id}/photos/upload/`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        uploadedPhoto = data?.uploaded?.find((upload: { file?: string }) => upload.file === replacement.name)
+        if (!uploadedPhoto) throw new Error(data?.failed?.[0]?.error ?? 'The server did not store this photo.')
+      }
+
+      const nextPhoto: UploadedFile = {
+        ...selectedPhoto,
+        name: replacement.name,
+        size: `${(replacement.size / 1024 / 1024).toFixed(1)} MB`,
+        status: 'ok',
+        reason: undefined,
+        counted: uploadedPhoto.counted !== false,
+        photoId: uploadedPhoto.photo_id ?? uploadedPhoto.id,
+        previewUrl: uploadedPhoto.url,
+      }
+      onFileReplace(selectedPhoto, nextPhoto)
+      setSelectedPhoto(nextPhoto)
+    } catch (err: any) {
+      setPhotoActionError(err.response?.data?.error ?? err.message ?? 'Could not replace this photo.')
+    } finally {
+      setPhotoActionBusy(false)
+      if (replacementInputRef.current) replacementInputRef.current.value = ''
+    }
+  }
+
+  const handleRemoveSelected = async () => {
+    if (!selectedPhoto) return
+    setPhotoActionBusy(true)
+    setPhotoActionError(null)
+    try {
+      await onFileRemove(selectedPhoto)
+      setSelectedPhoto(null)
+    } catch (err: any) {
+      setPhotoActionError(err.response?.data?.error ?? err.message ?? 'Could not remove this photo.')
+    } finally {
+      setPhotoActionBusy(false)
+    }
   }
 
   const handleDrop = (e: React.DragEvent) => {
@@ -438,7 +502,7 @@ function Step2({
               {([
                 ['all', `All ${files.length}`],
                 ['attention', `Needs attention ${needsAttention}`],
-                ['uploaded', `Uploaded ${uploaded}`],
+                ['uploaded', `Uploaded ${uploadedInCurrentView}`],
               ] as const).map(([filter, label]) => (
                 <button key={filter} type="button" onClick={() => setPhotoFilter(filter)} className={cn(
                   'rounded-full px-2.5 py-1 text-[8px] font-semibold transition-colors',
@@ -461,20 +525,20 @@ function Step2({
                     <tr>{['File', 'Size', 'Status', 'Actions'].map((label) => <th key={label} scope="col" className="px-3 py-2 font-semibold">{label}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-purple-50">
-                    {filteredFiles.map((file) => <tr key={file.id}>
+                    {filteredFiles.map((file) => <tr key={file.id} onClick={() => { setSelectedPhoto(file); setZoom(100); setPhotoActionError(null) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPhoto(file); setZoom(100); setPhotoActionError(null) } }} tabIndex={0} className="cursor-pointer hover:bg-purple-50/60 focus:outline-none focus:bg-purple-50">
                       <td className="px-3 py-2 text-slate-700">{file.name}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-500">{file.size}</td>
                       <td className={cn('px-3 py-2 font-medium', file.status === 'ok' ? 'text-emerald-700' : file.status === 'duplicate' ? 'text-amber-700' : 'text-red-700')}>
                         {file.status === 'ok' ? 'Uploaded' : file.status === 'too_large' ? 'Too large' : file.status === 'duplicate' ? 'Duplicate' : 'Failed'}{file.reason ? ` · ${file.reason}` : ''}
                       </td>
-                      <td className="px-3 py-2"><button type="button" aria-label={`Remove ${file.name}`} onClick={() => onFileRemove(file.id)} className="font-semibold text-purple-700 hover:underline">Remove</button></td>
+                      <td className="px-3 py-2 text-slate-400">Click to view</td>
                     </tr>)}
                   </tbody>
                 </table>
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-                {filteredFiles.map((file) => <PhotoThumb key={file.id} file={file} onRemove={onFileRemove} />)}
+                {filteredFiles.map((file) => <PhotoThumb key={file.id} file={file} onOpen={(selected) => { setSelectedPhoto(selected); setZoom(100); setPhotoActionError(null) }} />)}
               </div>
             )}
           </div>
@@ -490,6 +554,67 @@ function Step2({
           <li>Each file must be under 5 MB.</li>
         </ul>
       </aside>
+
+      <input
+        ref={replacementInputRef}
+        type="file"
+        accept="image/jpeg,image/png"
+        className="hidden"
+        onChange={(event) => handleReplaceSelected(event.target.files?.[0])}
+      />
+
+      {selectedPhoto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6"
+          onMouseDown={(event) => { if (event.target === event.currentTarget && !photoActionBusy) setSelectedPhoto(null) }}
+          role="presentation"
+        >
+          <section role="dialog" aria-modal="true" aria-labelledby="uploaded-photo-title" className="grid max-h-[92vh] w-full max-w-5xl overflow-hidden rounded-xl bg-white shadow-2xl md:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="flex min-h-[55vh] flex-col bg-slate-950">
+              <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3 text-white">
+                <h2 id="uploaded-photo-title" className="max-w-[70%] truncate text-sm font-semibold">{selectedPhoto.name}</h2>
+                <div className="flex items-center gap-2">
+                  <button type="button" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(50, value - 25))} disabled={zoom <= 50} className="rounded-md p-2 hover:bg-white/10 disabled:opacity-40"><ZoomOut size={17} /></button>
+                  <span className="min-w-10 text-center text-xs">{zoom}%</span>
+                  <button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(300, value + 25))} disabled={zoom >= 300} className="rounded-md p-2 hover:bg-white/10 disabled:opacity-40"><ZoomIn size={17} /></button>
+                  <button type="button" aria-label="Close photo details" onClick={() => setSelectedPhoto(null)} disabled={photoActionBusy} className="ml-2 rounded-md p-2 text-white/80 hover:bg-white/10"><X size={17} /></button>
+                </div>
+              </header>
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+                {selectedPhoto.previewUrl ? (
+                  <img src={selectedPhoto.previewUrl} alt={selectedPhoto.name} className="max-h-full max-w-full object-contain transition-transform duration-150" style={{ transform: `scale(${zoom / 100})` }} />
+                ) : (
+                  <div className="flex aspect-[4/5] max-h-[65vh] w-full max-w-md items-end justify-center rounded-lg bg-purple-200 pb-4" style={{ background: `linear-gradient(135deg, hsl(${selectedPhoto.hue},40%,80%), hsl(${selectedPhoto.hue},50%,65%))` }}>
+                    <svg viewBox="0 0 40 50" width="45%" fill="white" aria-hidden="true"><circle cx="20" cy="14" r="10" /><ellipse cx="20" cy="42" rx="16" ry="14" /></svg>
+                  </div>
+                )}
+              </div>
+            </div>
+            <aside className="flex flex-col justify-between gap-6 overflow-y-auto p-5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Photo actions</p>
+                <div className="mt-4 rounded-lg border border-purple-100 bg-purple-50/60 p-3">
+                  <p className={cn('text-sm font-semibold', selectedPhoto.status === 'ok' ? 'text-emerald-700' : selectedPhoto.status === 'duplicate' ? 'text-amber-700' : 'text-red-700')}>
+                    {selectedPhoto.status === 'ok' ? 'Uploaded' : selectedPhoto.status === 'duplicate' ? 'Duplicate photo' : selectedPhoto.status === 'too_large' ? 'File too large' : 'Upload failed'}
+                  </p>
+                  <p className="mt-1 break-words text-xs text-slate-600">{selectedPhoto.reason ?? `${selectedPhoto.size} · ${selectedPhoto.name}`}</p>
+                </div>
+                {selectedPhoto.photoLinked && <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">This photo has already been processed or linked to a subject. Open Manual Review to handle it.</p>}
+                {photoActionError && <p role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">{photoActionError}</p>}
+              </div>
+              <div className="space-y-2">
+                <button type="button" onClick={() => { setPhotoActionError(null); replacementInputRef.current?.click() }} disabled={photoActionBusy || uploading || selectedPhoto.photoLinked} className="flex w-full items-center justify-center gap-2 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-purple-700 disabled:opacity-50">
+                  {photoActionBusy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />} Replace photo
+                </button>
+                <button type="button" onClick={handleRemoveSelected} disabled={photoActionBusy || uploading || selectedPhoto.photoLinked} className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                  <Trash2 size={15} /> Remove photo
+                </button>
+                <p className="text-center text-[10px] text-slate-400">Replacement images must be JPG or PNG and under 5 MB.</p>
+              </div>
+            </aside>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
@@ -499,16 +624,18 @@ function Step2({
 function Step3({
   order,
   files,
+  uploadedCount,
   onBackToDashboard,
   onBack,
 }: {
   order: any
   files: UploadedFile[]
+  uploadedCount: number
   onBackToDashboard: () => void
   onBack: () => void
 }) {
   const navigate  = useNavigate()
-  const uploaded  = files.filter(f => f.status === 'ok').length
+  const uploaded  = uploadedCount
   const dups      = files.filter(f => f.status === 'duplicate').length
   const errors    = files.filter(f => f.status === 'error' || f.status === 'too_large').length
 
@@ -620,31 +747,95 @@ function Step3({
 export default function BatchUploadPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { orders } = useOrders()
+  const { orders, refreshOrders } = useOrders()
   const directOrderId = (location.state as { orderId?: number } | null)?.orderId
 
   const [step,  setStep]  = useState<Step>(directOrderId ? 2 : 1)
   const { selectedOrder: order, setSelectedOrder: setOrder } = useOrderSelection()
   const [files, setFiles] = useState<UploadedFile[]>([])
+  const [sessionUploadCounts, setSessionUploadCounts] = useState<Record<number, number>>({})
+  const filesRef = useRef(files)
+  filesRef.current = files
+
+  useEffect(() => () => filesRef.current.forEach(releaseLocalPreview), [])
+
+  useEffect(() => {
+    void refreshOrders().catch(() => undefined)
+  }, [refreshOrders])
+
+  useEffect(() => {
+    if (!order) return
+    let active = true
+    api.get(`/orders/${order.id}/photos/`).then(({ data }) => {
+      if (!active || !Array.isArray(data)) return
+      const storedPhotos: UploadedFile[] = data.map((photo: any, index: number) => ({
+        id: `stored-${photo.id}`,
+        name: photo.filename,
+        size: '—',
+        status: 'ok',
+        counted: false,
+        photoId: photo.id,
+        previewUrl: photo.url,
+        photoLinked: Boolean(photo.photo_linked),
+        hue: [210, 160, 280, 45, 25, 190][index % 6],
+      }))
+      setFiles(previous => {
+        const existingPhotoIds = new Set(previous.map(file => file.photoId).filter(Boolean))
+        return [...storedPhotos.filter(file => !existingPhotoIds.has(file.photoId)), ...previous]
+      })
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [order?.id])
 
   const handleFilesAdd = (incoming: UploadedFile[]) => {
     setFiles(prev => {
       const ids = new Set(prev.map(f => f.id))
       return [...prev, ...incoming.filter(f => !ids.has(f.id))]
     })
+    const addedCount = incoming.filter(file => file.status === 'ok' && file.counted !== false).length
+    if (order && addedCount > 0) {
+      setSessionUploadCounts(prev => ({
+        ...prev,
+        [order.id]: (prev[order.id] ?? 0) + addedCount,
+      }))
+    }
   }
 
-  const handleFileRemove = (id: string) => setFiles(prev => prev.filter(f => f.id !== id))
+  const handleFileRemove = async (file: UploadedFile) => {
+    if (file.photoId && order) {
+      await api.delete(`/orders/${order.id}/photos/${file.photoId}/`)
+      if (file.counted) {
+        setSessionUploadCounts(prev => ({ ...prev, [order.id]: Math.max(0, (prev[order.id] ?? 0) - 1) }))
+      } else {
+        void refreshOrders().catch(() => undefined)
+      }
+    }
+    releaseLocalPreview(file)
+    setFiles(prev => prev.filter(item => item.id !== file.id))
+  }
+
+  const handleFileReplace = (previous: UploadedFile, replacement: UploadedFile) => {
+    releaseLocalPreview(previous)
+    setFiles(prev => prev.map(item => item.id === previous.id ? replacement : item))
+    const countDelta = Number(replacement.counted === true) - Number(previous.counted === true)
+    if (order && countDelta) {
+      setSessionUploadCounts(prev => ({ ...prev, [order.id]: Math.max(0, (prev[order.id] ?? 0) + countDelta) }))
+    }
+  }
 
   const uploadableOrders = orders.filter(o =>
     ['PENDING', 'FAILED', 'PROOFING'].includes(o.status),
   )
 
-  const uploaded = files.filter(f => f.status === 'ok').length
+  const uploadedThisSession = order ? sessionUploadCounts[order.id] ?? 0 : 0
+  const uploaded = (order?.uploaded_count ?? 0) + uploadedThisSession
   const canAdvance = !!order && uploaded > 0
-  const uploadCounts = order ? { [order.id]: uploaded } : {}
+  const uploadCounts = sessionUploadCounts
   const startUpload = (selected: any) => {
-    if (order?.id !== selected.id) setFiles([])
+    if (order?.id !== selected.id) {
+      files.forEach(releaseLocalPreview)
+      setFiles([])
+    }
     setOrder(selected)
     setStep(2)
   }
@@ -683,14 +874,17 @@ export default function BatchUploadPage() {
           <Step2
             order={order}
             files={files}
+            uploadedCount={uploaded}
             onFilesAdd={handleFilesAdd}
             onFileRemove={handleFileRemove}
+            onFileReplace={handleFileReplace}
           />
         )}
         {step === 3 && order && (
           <Step3
             order={order}
             files={files}
+            uploadedCount={uploaded}
             onBackToDashboard={() => navigate('/operator/dashboard')}
             onBack={() => setStep(2)}
           />

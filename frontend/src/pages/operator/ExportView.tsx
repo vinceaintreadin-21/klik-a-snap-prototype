@@ -115,7 +115,7 @@ export function ExportView() {
   ];
 
   return (
-    <div className="flex h-screen flex-col bg-[#f5f3ff]">
+    <div className="flex h-[calc(100vh-60px)] flex-col bg-[#f5f3ff]">
       <header className="sticky top-0 z-10 border-b border-purple-100 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-3 px-5 py-3 lg:px-8">
           <h1 className="mr-1 text-[15px] font-semibold text-slate-900">Export</h1>
