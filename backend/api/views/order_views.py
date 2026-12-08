@@ -14,6 +14,7 @@ from api.models.deferred_order_row import DeferredOrderRow
 from api.models.quality_event import QualityEvent
 from api.models.subjects import Subject
 from api.models.processing_attempt import ProcessingAttempt
+from api.models.uploaded_photo import UploadedPhoto
 from api.services.processing_service import start_processing_queue
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -118,6 +119,7 @@ def _list_orders(request):
                 processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
                 qr_ready_count=Count('subjects', filter=Q(subjects__qr_code_url__gt=''), distinct=True),
                 deferred_count=Count('deferred_rows', filter=Q(deferred_rows__resolved_at__isnull=True), distinct=True),
+                uploaded_count=Count('uploaded_photos', distinct=True),
             ).filter(assigned_operator=request.user)
 
         elif profile.role == UserProfile.Role.INSTITUTION:
@@ -182,6 +184,7 @@ def _list_orders(request):
         if profile.role == UserProfile.Role.OPERATOR:
             fields += [
                 'processed_count', 'manual_review_count', 'has_layout',
+                'uploaded_count', 'processing_paused',
                 'revision_pending_count', 'reviewed_count', 'awaiting_review_count',
                 'institution__name', 'institution__logo_url',
             ]
@@ -334,7 +337,9 @@ def start_processing(request, pk):
     if order.deferred_rows.filter(resolved_at__isnull=True).exists():
         return Response({'error': 'Resolve deferred roster rows before starting photo processing.'}, status=400)
     try:
-        updated = Order.objects.filter(id=pk, status__in=['PENDING', 'FAILED', 'PROOFING']).update(status='PROCESSING')
+        updated = Order.objects.filter(id=pk, status__in=['PENDING', 'FAILED', 'PROOFING']).update(
+            status='PROCESSING', processing_paused=False,
+        )
         if not updated:
             return Response({'error': 'Order is already processing or does not exist'}, status=400)
 
@@ -344,6 +349,27 @@ def start_processing(request, pk):
         return Response({'message': 'Processing started in the background', 'order_id': pk})
     except Exception as e:
         return Response({'error': str(e)}, status=500)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def set_processing_paused(request, pk):
+    order, err = check_order_access(request, pk, action=OrderAction.PROCESS)
+    if err:
+        return err
+    paused = request.data.get('paused')
+    if not isinstance(paused, bool):
+        return Response({'error': 'paused must be a boolean'}, status=400)
+    if order.status != Order.Status.PROCESSING:
+        return Response({'error': 'Only a processing order can be paused or resumed'}, status=409)
+
+    updated = Order.objects.filter(id=pk, status=Order.Status.PROCESSING).update(processing_paused=paused)
+    if not updated:
+        return Response({'error': 'The order is no longer processing'}, status=409)
+
+    from api.services.processing_service import broadcast_status
+    broadcast_status(pk, Order.Status.PROCESSING, {'processing_paused': paused})
+    return Response({'order_id': pk, 'status': Order.Status.PROCESSING, 'processing_paused': paused})
 
 
 @api_view(['GET'])
@@ -474,6 +500,7 @@ def upload_photos(request, order_id, student_id=None):
     failed = []
 
     for file in files: 
+        upload_result = None
         try: 
             upload_result = cloudinary.uploader.upload(
                 file,
@@ -485,12 +512,30 @@ def upload_photos(request, order_id, student_id=None):
                     {'width': 1200, 'height': 1600, 'crop': 'limit', 'quality': 85}
                 ]
             )
+            photo_record, photo_created = UploadedPhoto.objects.get_or_create(
+                order=order,
+                public_id=upload_result['public_id'],
+                defaults={
+                    'filename': os.path.basename(file.name)[:255],
+                    'url': upload_result['secure_url'],
+                },
+            )
             uploaded.append({
                 'file': file.name,
                 'url': upload_result['secure_url'],
-                'public_id': upload_result['public_id']
+                'public_id': upload_result['public_id'],
+                'photo_id': photo_record.id,
+                'counted': photo_created,
+                'photo_linked': False,
             })
         except Exception as e:
+            # If Cloudinary accepted the file but its record could not be saved,
+            # remove the untracked asset so the pipeline won't pick it up anyway.
+            if upload_result and upload_result.get('public_id'):
+                try:
+                    cloudinary.uploader.destroy(upload_result['public_id'], resource_type='image')
+                except Exception:
+                    pass
             failed.append({'file': file.name, 'error': str(e)})
         
     return Response({
@@ -498,6 +543,120 @@ def upload_photos(request, order_id, student_id=None):
         'uploaded': uploaded,
         'failed': failed
     }, status=207 if failed else 201)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def uploaded_photo_list(request, order_id):
+    order, err = check_order_access(request, order_id, action=OrderAction.PROCESS)
+    if err:
+        return err
+    photos = list(UploadedPhoto.objects.filter(order=order).values(
+        'id', 'filename', 'url', 'public_id', 'uploaded_at',
+    ))
+    linked_urls = set(Subject.objects.filter(order=order)
+        .exclude(original_photo_url='')
+        .values_list('original_photo_url', flat=True))
+    attempted_urls = set(ProcessingAttempt.objects.filter(order=order)
+        .exclude(source_photo_url='')
+        .values_list('source_photo_url', flat=True))
+    for photo in photos:
+        photo['photo_linked'] = photo['url'] in linked_urls or photo['url'] in attempted_urls
+    return Response(photos)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def uploaded_photo_detail(request, order_id, photo_id):
+    """Replace or remove an uploaded source photo for an editable order."""
+    order, err = check_order_access(request, order_id, action=OrderAction.PROCESS)
+    if err:
+        return err
+
+    if order.status not in (Order.Status.PENDING, Order.Status.FAILED, Order.Status.PROOFING):
+        return Response({'error': 'Photos can only be changed when the order is PENDING, PROOFING or FAILED'}, status=400)
+
+    try:
+        photo = UploadedPhoto.objects.get(id=photo_id, order=order)
+    except UploadedPhoto.DoesNotExist:
+        return Response({'error': 'Uploaded photo not found'}, status=404)
+
+    linked_to_subject = Subject.objects.filter(
+        order=order,
+        original_photo_url=photo.url,
+    ).exists()
+    has_processing_attempt = ProcessingAttempt.objects.filter(
+        order=order,
+        source_photo_url=photo.url,
+    ).exists()
+    if linked_to_subject or has_processing_attempt:
+        return Response({
+            'error': 'This photo has already been processed or linked. Resolve it in Manual Review before replacing or removing it.',
+            'photo_linked': True,
+        }, status=409)
+
+    if request.method == 'DELETE':
+        try:
+            deletion = cloudinary.uploader.destroy(photo.public_id, resource_type='image')
+        except Exception as exc:
+            return Response({'error': f'Could not remove the stored photo: {exc}'}, status=502)
+        if not isinstance(deletion, dict) or deletion.get('result') not in ('ok', 'not found'):
+            return Response({'error': 'Cloud storage did not confirm photo removal'}, status=502)
+        photo.delete()
+        return Response({'message': 'Uploaded photo removed'})
+
+    replacement = request.FILES.get('file')
+    if replacement is None:
+        return Response({'error': 'Replacement photo is required'}, status=400)
+    if replacement.size > 5 * 1024 * 1024:
+        return Response({'error': 'Photo must be 5 MB or smaller'}, status=400)
+    if not (replacement.content_type or '').startswith('image/'):
+        return Response({'error': 'Replacement must be an image'}, status=400)
+
+    new_asset = None
+    old_values = (photo.filename, photo.url, photo.public_id)
+    try:
+        new_asset = cloudinary.uploader.upload(
+            replacement,
+            folder=f'student_photos/order_{order_id}',
+            public_id=f'replacement_{uuid4().hex}',
+            resource_type='image',
+            transformation=[
+                {'width': 1200, 'height': 1600, 'crop': 'limit', 'quality': 85}
+            ],
+        )
+        photo.filename = os.path.basename(replacement.name)[:255]
+        photo.url = new_asset['secure_url']
+        photo.public_id = new_asset['public_id']
+        photo.save(update_fields=['filename', 'url', 'public_id'])
+
+        deletion = cloudinary.uploader.destroy(old_values[2], resource_type='image')
+        if not isinstance(deletion, dict) or deletion.get('result') not in ('ok', 'not found'):
+            photo.filename, photo.url, photo.public_id = old_values
+            photo.save(update_fields=['filename', 'url', 'public_id'])
+            raise RuntimeError('Cloud storage did not confirm removal of the previous photo')
+    except Exception as exc:
+        if new_asset and photo.public_id == new_asset.get('public_id') and old_values[2] != photo.public_id:
+            photo.filename, photo.url, photo.public_id = old_values
+            try:
+                photo.save(update_fields=['filename', 'url', 'public_id'])
+            except Exception:
+                pass
+        if new_asset and new_asset.get('public_id'):
+            try:
+                cloudinary.uploader.destroy(new_asset['public_id'], resource_type='image')
+            except Exception:
+                pass
+        return Response({'error': f'Could not replace the stored photo: {exc}'}, status=502)
+
+    return Response({
+        'id': photo.id,
+        'filename': photo.filename,
+        'url': photo.url,
+        'public_id': photo.public_id,
+        'photo_linked': False,
+    })
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

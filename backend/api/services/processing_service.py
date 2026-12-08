@@ -53,6 +53,17 @@ def broadcast_stage(order_id, stage_key):
     })
 
 
+def _wait_for_processing_resume(order_id):
+    """Keep the existing worker alive while paused, then continue from its current photo."""
+    while True:
+        state = Order.objects.filter(id=order_id).values('status', 'processing_paused').first()
+        if not state or state['status'] != Order.Status.PROCESSING:
+            return False
+        if not state['processing_paused']:
+            return True
+        time.sleep(0.5)
+
+
 def start_processing_queue(order_id):
     try:
         order = Order.objects.get(id=order_id)
@@ -83,7 +94,7 @@ def start_processing_queue(order_id):
         
         except Exception as e:
             print(f"Cloudinary fetch failed: {str(e)}")
-            Order.objects.filter(id=order_id).update(status="FAILED")
+            Order.objects.filter(id=order_id).update(status="FAILED", processing_paused=False)
             broadcast_status(order_id, "FAILED", {"error": str(e)})
             return
         
@@ -120,7 +131,7 @@ def start_processing_queue(order_id):
 
         if not image_files:
             print(f"No photos found in Cloudinary for order {order_id}")
-            Order.objects.filter(id=order_id).update(status="FAILED")
+            Order.objects.filter(id=order_id).update(status="FAILED", processing_paused=False)
             broadcast_status(order_id, "FAILED", {"error": "No photos found"})
             return
 
@@ -132,6 +143,9 @@ def start_processing_queue(order_id):
         manual_review = 0
 
         for i, url in enumerate(image_files):
+            if not _wait_for_processing_resume(order_id):
+                logger.info("Processing for order %s stopped after its state changed", order_id)
+                return
             print(f"AI Engine working on: {url}")
 
             try: 
@@ -159,8 +173,15 @@ def start_processing_queue(order_id):
                 "total": total
             })
 
-        order.status = "PROOFING"
-        order.save()
+        if not _wait_for_processing_resume(order_id):
+            logger.info("Processing for order %s stopped before completion", order_id)
+            return
+        completed = Order.objects.filter(id=order_id, status=Order.Status.PROCESSING).update(
+            status=Order.Status.PROOFING,
+            processing_paused=False,
+        )
+        if not completed:
+            return
 
         broadcast_status(order_id, "PROOFING", {
             "processed": processed,
@@ -171,5 +192,5 @@ def start_processing_queue(order_id):
         
     except Exception as e:
         print(f"Error in Processing Queue: {str(e)}")
-        Order.objects.filter(id=order_id).update(status="FAILED")
+        Order.objects.filter(id=order_id).update(status="FAILED", processing_paused=False)
         broadcast_status(order_id, "FAILED", {"error": str(e)})

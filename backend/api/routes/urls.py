@@ -3,9 +3,9 @@ from api.views.auth_views import request_password_reset, confirm_password_reset
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from api.views.order_views import (
-    order_controller, start_processing, complete_order, 
+    order_controller, start_processing, set_processing_paused, complete_order,
     download_qr_codes, get_student_qr, upload_photos, 
-    parse_order_file, update_order, check_duplicate_order, 
+    parse_order_file, update_order, check_duplicate_order, uploaded_photo_detail, uploaded_photo_list,
     download_id_cards, generate_test_photos, download_print_sheets, download_print_sheets_pdf,
     get_manual_review_summary, get_deferred_order_rows, resolve_deferred_order_row,
 )
@@ -71,6 +71,7 @@ urlpatterns = [
     path('orders/<int:order_id>/deferred-rows/', get_deferred_order_rows, name='deferred-order-rows'),
     path('orders/<int:order_id>/deferred-rows/<int:row_id>/resolve/', resolve_deferred_order_row, name='resolve-deferred-order-row'),
     path('orders/<int:pk>/process/', start_processing, name='process-order'),
+    path('orders/<int:pk>/processing/pause/', set_processing_paused, name='pause-processing-order'),
     path('orders/<int:pk>/complete/', complete_order, name='complete-order'),
     
     path('orders/<int:order_id>/students/search/', search_students, name='student-search'),
@@ -123,6 +124,8 @@ urlpatterns = [
 
     #Operator
     path('orders/<int:order_id>/photos/upload/', upload_photos, name='upload-photos'),
+    path('orders/<int:order_id>/photos/', uploaded_photo_list, name='uploaded-photo-list'),
+    path('orders/<int:order_id>/photos/<int:photo_id>/', uploaded_photo_detail, name='uploaded-photo-detail'),
     path('orders/<int:order_id>/students/<int:student_id>/manual-crop/', upload_photos, name='student-manual-crop'),
 
     # QR code generation

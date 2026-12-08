@@ -40,6 +40,7 @@ class Order(models.Model):
         choices=Status.choices,
         default=Status.PENDING
     )
+    processing_paused = models.BooleanField(default=False)
 
     # Institution approval
     approved_by = models.ForeignKey(
