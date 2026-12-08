@@ -8,10 +8,15 @@ import QueueBitsLogo from '../components/shared/QueueBitsLogo'
 import PasswordResetModal from '../components/shared/PasswordResetModal'
 
 export default function Login() {
-  const [username, setUsername] = useState('')
+  const REMEMBERED_LOGIN_KEY = 'queuebits_remember_login' //added initialization for persistent username after logging out
+  const [username, setUsername] = useState(
+    () => localStorage.getItem(REMEMBERED_LOGIN_KEY) ?? ''
+  )
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [remember, setRemember] = useState(false)
+  const [remember, setRemember] = useState(
+    () => Boolean(localStorage.getItem(REMEMBERED_LOGIN_KEY))
+  )
   const [forgot, setForgot] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -35,6 +40,11 @@ export default function Login() {
     setIsLoading(true)
     try {
       await login({ username, password }, remember)
+      if (remember) {
+        localStorage.setItem(REMEMBERED_LOGIN_KEY, username.trim())
+      } else {
+        localStorage.removeItem(REMEMBERED_LOGIN_KEY)
+      }
       navigate('/', { replace: true })
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 429) {
