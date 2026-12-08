@@ -372,6 +372,7 @@ export default function NewOrderPage() {
             const res = await api.post('/orders/', {
                 batch_name: batchName.trim(),
                 school_name: batchName.trim(),
+                source_columns: columns.map(({ key, label }) => ({ key, label })),
                 students: parsedRows.map((row) => {
                     const mapped = mapRosterValues(row.values)
                     return {

@@ -108,7 +108,7 @@ def _duplicate_field_issues(rows):
     return issues
 
 
-def create_full_order(school_name, batch_name, student_list, institution=None, created_by=None):
+def create_full_order(school_name, batch_name, student_list, institution=None, created_by=None, source_columns=None):
     """Create valid subjects and keep invalid roster rows for later correction.
 
     Deferred rows are not Subjects and do not receive QR codes until corrected.
@@ -184,6 +184,7 @@ def create_full_order(school_name, batch_name, student_list, institution=None, c
             batch_name=batch_name,
             student_count=len(valid_rows),
             institution=institution,
+            source_columns=source_columns or [],
         )
 
         subjects = [

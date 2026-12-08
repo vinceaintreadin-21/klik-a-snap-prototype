@@ -48,6 +48,14 @@ class Order(models.Model):
         null=True, blank=True,
         related_name='approved_orders'
     )
+
+    #columns for source of truth
+    source_columns = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Uploaded roster column descriptors, used to determine available layout fields.",
+    )
+    
     approved_at = models.DateTimeField(null=True, blank=True)
     approval_notes = models.TextField(blank=True)
     submitted_for_client_at = models.DateTimeField(null=True, blank=True)

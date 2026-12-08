@@ -193,10 +193,19 @@ def get_layout_fields(request, order_id):
     if err is not None:
         return err
 
-    source_keys = []
-    for extra_data in Subject.objects.filter(order=order).values_list('extra_data', flat=True):
-        if isinstance(extra_data, dict):
-            source_keys.extend(str(key) for key in extra_data)
+    source_columns = order.source_columns or []
+
+    if source_columns:
+        source_keys = [
+        str(column.get("key") or column.get("label") or "")
+        for column in source_columns
+        if isinstance(column, dict)
+    ]
+    else:
+        source_keys = []
+        for extra_data in Subject.objects.filter(order=order).values_list('extra_data', flat=True):
+            if isinstance(extra_data, dict):
+                source_keys.extend(str(key) for key in extra_data)
 
     unique_keys = list(dict.fromkeys(source_keys))
     normalized = {key: normalizeColumnKey(key) for key in unique_keys}

@@ -297,6 +297,7 @@ def _create_order(request):
             student_list=students,
             institution=institution,
             created_by=request.user,
+            source_columns=data.get("source_columns", []),
         )
 
         # Return the same structure as _list_orders so the UI doesn't break
