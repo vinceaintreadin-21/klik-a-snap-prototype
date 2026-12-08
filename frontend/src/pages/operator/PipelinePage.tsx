@@ -215,13 +215,33 @@ const pipelineCategory = (order: any): Exclude<PipelineFilter, 'All'> => {
 }
 
 function OrderSelect({ onSelect }: { onSelect: (order: any) => void }) {
-  const { orders, progress } = useOrders()
+  const { orders, progress, refreshOrders } = useOrders()
   const navigate = useNavigate()
   const [view, setView] = useState<ViewMode>('list')
   const [activeFilter, setActiveFilter] = useState<PipelineFilter>('All')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const pageSize = 5
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshOrders().catch(() => {
+          console.error('Could not refresh pipeline orders')
+        })
+      }
+    }
+
+    refresh()
+
+    const intervalId = window.setInterval(refresh, 5000)
+    document.addEventListener('visibilitychange', refresh)
+
+    return () => {
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [refreshOrders])
 
   const pipelineOrders = orders.filter(o =>
     ['PROCESSING', 'PROOFING', 'APPROVED', 'PENDING', 'FAILED', 'PRINTING', 'COMPLETED'].includes(o.status),
