@@ -154,26 +154,41 @@ def _list_orders(request):
             )
             orders = orders.annotate(
                 processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
-                manual_review_count=Count('subjects', filter=(
-                    Q(subjects__photo_status=Subject.PhotoStatus.MANUAL_REVIEW) |
-                    (Q(status=Order.Status.PROOFING, subjects__photo_status=Subject.PhotoStatus.PENDING) &
-                     (Q(subjects__original_photo_url='') | Q(subjects__original_photo_url__isnull=True)))
-                )),
+                manual_review_count=Count(
+                    'subjects',
+                    filter=(
+                        Q(subjects__photo_status=Subject.PhotoStatus.MANUAL_REVIEW)
+                        & ~Q(subjects__fail_reason='no_layout')
+                    ),
+                    distinct=True,
+                ),
+                unlinked_review_count=Count(
+                    'processing_attempts',
+                    filter=Q(
+                        processing_attempts__subject__isnull=True,
+                        processing_attempts__outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+                        processing_attempts__fail_reason__in=('no_qr', 'qr_not_found', 'error'),
+                        processing_attempts__source_photo_url__gt='',
+                    ),
+                    distinct=True,
+                ),
                 has_layout=Exists(IDLayout.objects.filter(
                     order_id=OuterRef('pk'), side='FRONT', background_image_url__isnull=False
                 ).exclude(background_image_url='')),
-                revision_pending_count=Count('subjects', filter=active_revision),
+                revision_pending_count=Count('subjects', filter=active_revision, distinct=True),
                 reviewed_count=Count(
                     'subjects',
                     filter=Q(subjects__operator_reviewed_at__isnull=False)
                     & ~active_revision
                     & Q(subjects__is_approved=False),
+                    distinct=True,
                 ),
                 awaiting_review_count=Count(
                     'subjects',
                     filter=Q(subjects__operator_reviewed_at__isnull=True)
                     & ~active_revision
                     & Q(subjects__is_approved=False),
+                    distinct=True,
                 ),
             )
         fields = [
@@ -184,7 +199,7 @@ def _list_orders(request):
         if profile.role == UserProfile.Role.OPERATOR:
             fields += [
                 'processed_count', 'manual_review_count', 'has_layout',
-                'uploaded_count', 'processing_paused',
+                'unlinked_review_count', 'uploaded_count', 'processing_paused',
                 'revision_pending_count', 'reviewed_count', 'awaiting_review_count',
                 'institution__name', 'institution__logo_url',
             ]
@@ -196,6 +211,10 @@ def _list_orders(request):
         ]
         if profile.role == UserProfile.Role.OPERATOR:
             for order in order_list:
+                order['manual_review_count'] = (
+                    (order.get('manual_review_count') or 0)
+                    + (order.get('unlinked_review_count') or 0)
+                )
                 order.update(get_order_workflow(order))
         return Response(order_list)
 

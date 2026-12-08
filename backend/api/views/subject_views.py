@@ -665,53 +665,10 @@ def _process_linked_photo(subject):
         return Response({"error": "No photo linked to this subject"}, status=400)
 
     import threading
-
-    import cv2
-    import numpy as np
-    import requests as req
-
-    from api.services.id_engine import _crop_face, _render_id_card
+    from api.services.id_engine import process_linked_subject_photo
 
     def run():
-        try:
-            response = req.get(subject.original_photo_url, timeout=15)
-            img_array = np.frombuffer(response.content, np.uint8)
-            img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
-
-            if img is None:
-                subject.fail_reason = "error"
-                subject.photo_status = "MANUAL_REVIEW"
-                subject.save()
-                return
-
-            cropped_path, face_found, _, _ = _crop_face(
-                subject.order_id, img, subject.original_photo_url
-            )
-
-            layouts = subject.order.layouts.all()
-            if not layouts.exists():
-                subject.fail_reason = "no_layout"
-                subject.photo_status = "MANUAL_REVIEW"
-                subject.save()
-                return
-
-            outputs = {}
-            for layout in layouts:
-                output = _render_id_card(cropped_path, subject, layout)
-                outputs[layout.side] = output
-
-            subject.processed_photo = outputs.get("FRONT") or list(outputs.values())[0]
-            subject.processed_photo_back = outputs.get("BACK")
-            subject.photo_status = "PROCESSED"
-            subject.fail_reason = ""
-            subject.is_approved = False
-            subject.operator_reviewed_at = None
-            subject.save()
-        except Exception as e:
-            print(f"process_linked_photo error for subject {subject.id}: {e}")
-            subject.fail_reason = "error"
-            subject.photo_status = "MANUAL_REVIEW"
-            subject.save()
+        process_linked_subject_photo(subject)
 
     thread = threading.Thread(target=run)
     thread.daemon = True

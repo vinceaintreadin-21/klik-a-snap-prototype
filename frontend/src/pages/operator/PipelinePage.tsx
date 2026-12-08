@@ -426,14 +426,19 @@ function LivePipeline({ order }: { order: any }) {
     try {
       const res = await api.get(`/orders/${order.id}/students/`)
       const students: any[] = res.data
-      const mapped = students.map((s, i) => studentToEntry(s, i))
+      // The endpoint also includes roster-only subjects. Keep only rows that
+      // represent an uploaded/linked photo or an unlinked processing attempt.
+      const photoRows = students.filter(
+        (item) => Boolean(item.original_photo_url) || Boolean(item.processing_attempt_id),
+      )
+      const mapped = photoRows.map((s, i) => studentToEntry(s, i))
       // Most recently updated first — MANUAL_REVIEW and PROCESSED bubble up
       mapped.sort((a, b) => {
         const rank = { 'needs-review': 0, error: 1, processing: 2, matched: 3 }
         return rank[a.status] - rank[b.status]
       })
       setEntries(mapped)
-      lastFetchedCount.current = students.length
+      lastFetchedCount.current = photoRows.length
     } catch {
       // non-fatal — entries just stay empty
     } finally {
@@ -467,7 +472,7 @@ function LivePipeline({ order }: { order: any }) {
   const errorCount = entries.filter(e => e.status === 'error').length
   const matchedCount = entries.filter(e => e.status === 'matched').length
   const processingCount = entries.filter(e => e.status === 'processing').length
-  const totalPhotos = p.total || entries.length
+  const totalPhotos = p.total || order.uploaded_count || entries.length
   const processedPhotos = p.processed || matchedCount
   const progressPct = totalPhotos > 0 ? Math.min(100, Math.round((processedPhotos / totalPhotos) * 100)) : 0
 

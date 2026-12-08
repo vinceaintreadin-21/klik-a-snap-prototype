@@ -9,8 +9,8 @@ from django.conf import settings
 from api.models.subjects import Subject
 from api.models.orders import Order
 from api.models.processing_attempt import ProcessingAttempt
-from api.services.id_engine import process_single_photo
-import cloudinary.api
+from api.models.uploaded_photo import UploadedPhoto
+from api.services.id_engine import process_linked_subject_photo, process_single_photo
 import ctypes
 
 def trim_memory():
@@ -70,86 +70,146 @@ def start_processing_queue(order_id):
         broadcast_status(order_id, "PROCESSING")
 
         try:
-            image_files = []
-            next_cursor = None
-            while True:
-                result = cloudinary.api.resources(
-                    type='upload',
-                    prefix=f'student_photos/order_{order_id}/',
-                    max_results=500,
-                    next_cursor=next_cursor
+            uploaded_urls = list(
+                UploadedPhoto.objects.filter(order_id=order_id)
+                .order_by("uploaded_at", "id")
+                .values_list("url", flat=True)
+            )
+
+            already_linked_urls = set(
+                Subject.objects.filter(
+                    order_id=order_id,
+                    original_photo_url__isnull=False,
                 )
-                # Exclude manually-linked photos (uploaded to the /manual/ subfolder).
-                # Those are processed via original_photo_url on the student record,
-                # not as part of the bulk Cloudinary scan. Including them causes
-                # students to be processed twice, inflating the count.
-                image_files.extend([
-                    r['secure_url'] for r in result.get('resources', [])
-                    if '/manual/' not in r.get('public_id', '')
-                ])
-                next_cursor = result.get('next_cursor')
-                if not next_cursor:
-                    break
-            print(f"Total images fetched for order {order_id}: {len(image_files)}")
-        
+                .exclude(original_photo_url="")
+                .values_list("original_photo_url", flat=True)
+            )
+
+            already_linked_urls.update(
+                ProcessingAttempt.objects.filter(
+                    order_id=order_id,
+                    subject__isnull=True,
+                    outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+                    fail_reason__in=("no_qr", "qr_not_found", "error"),
+                )
+                .exclude(source_photo_url="")
+                .values_list("source_photo_url", flat=True)
+            )
+
+            manually_linked_subjects = list(
+                Subject.objects.filter(
+                    order_id=order_id,
+                    photo_status=Subject.PhotoStatus.PENDING,
+                    original_photo_url__isnull=False,
+                )
+                .exclude(original_photo_url="")
+                .values_list("id", "original_photo_url")
+            )
+
+            # Bulk uploads need QR matching. Photos already linked to a subject
+            # bypass QR matching and must retain that subject association.
+            work_by_url = {
+                url: (url, None)
+                for url in uploaded_urls
+                if url and url not in already_linked_urls
+            }
+            for subject_id, url in manually_linked_subjects:
+                if url:
+                    work_by_url[url] = (url, subject_id)
+
+            image_files = list(work_by_url.values())
+
+            print(f"Total photos queued for order {order_id}: {len(image_files)}")
+
         except Exception as e:
-            print(f"Cloudinary fetch failed: {str(e)}")
-            Order.objects.filter(id=order_id).update(status="FAILED", processing_paused=False)
+            print(f"Could not build photo list for order {order_id}: {e}")
+            Order.objects.filter(id=order_id).update(
+                status="FAILED",
+                processing_paused=False,
+            )
             broadcast_status(order_id, "FAILED", {"error": str(e)})
             return
-        
-        already_linked_urls = set(
-            Subject.objects.filter(
-                order_id=order_id, 
-                original_photo_url__isnull=False
-            ).exclude(original_photo_url='')
-            .values_list('original_photo_url', flat=True)
-        )
-        already_linked_urls.update(
-            ProcessingAttempt.objects.filter(
-                order_id=order_id,
-                subject__isnull=True,
-                outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
-                fail_reason__in=('no_qr', 'qr_not_found', 'error'),
-            ).exclude(source_photo_url='').values_list('source_photo_url', flat=True)
-        )
-
-        image_files = [url for url in image_files if url not in already_linked_urls]
-
-        manually_linked_urls = list(
-            Subject.objects.filter(
-                order_id=order_id,
-                photo_status=Subject.PhotoStatus.PENDING,
-                original_photo_url__isnull=False
-            ).exclude(original_photo_url='')
-            .exclude(original_photo_url__contains='/manual/')
-            .values_list('original_photo_url', flat=True)
-        )
-        if manually_linked_urls:
-            print(f"Found {len(manually_linked_urls)} manually linked photo(s) to process")
-            image_files.extend(manually_linked_urls)
 
         if not image_files:
-            print(f"No photos found in Cloudinary for order {order_id}")
-            Order.objects.filter(id=order_id).update(status="FAILED", processing_paused=False)
-            broadcast_status(order_id, "FAILED", {"error": "No photos found"})
-            return
+            prior_photo_urls = set(
+                UploadedPhoto.objects.filter(order_id=order_id)
+                .exclude(url="")
+                .values_list("url", flat=True)
+            )
+            prior_photo_urls.update(
+                Subject.objects.filter(order_id=order_id)
+                .exclude(original_photo_url="")
+                .exclude(original_photo_url__isnull=True)
+                .values_list("original_photo_url", flat=True)
+            )
+            prior_photo_urls.update(
+                ProcessingAttempt.objects.filter(order_id=order_id)
+                .exclude(source_photo_url="")
+                .values_list("source_photo_url", flat=True)
+            )
 
-        # Also process students who were manually linked (original_photo_url set, still PENDING).
-        # These were uploaded to /manual/ and excluded from the Cloudinary scan above.
+            if prior_photo_urls:
+                processed = Subject.objects.filter(
+                    order_id=order_id,
+                    photo_status=Subject.PhotoStatus.PROCESSED,
+                ).count()
+                subject_review_count = Subject.objects.filter(
+                    order_id=order_id,
+                    photo_status=Subject.PhotoStatus.MANUAL_REVIEW,
+                ).exclude(fail_reason="no_layout").count()
+                orphan_review_urls = set(
+                    ProcessingAttempt.objects.filter(
+                        order_id=order_id,
+                        subject__isnull=True,
+                        outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+                        fail_reason__in=("no_qr", "qr_not_found", "error"),
+                    )
+                    .exclude(source_photo_url="")
+                    .values_list("source_photo_url", flat=True)
+                )
+                manual_review = subject_review_count + len(orphan_review_urls)
+                Order.objects.filter(id=order_id).update(
+                    status=Order.Status.PROOFING,
+                    processing_paused=False,
+                )
+                broadcast_status(order_id, Order.Status.PROOFING, {
+                    "processed": processed,
+                    "manual_review": manual_review,
+                    "total": len(prior_photo_urls),
+                })
+                logger.info(
+                    "No new photos to process for order %s; keeping it in PROOFING",
+                    order_id,
+                )
+                return
+
+            print(f"No photos found for order {order_id}")
+            Order.objects.filter(id=order_id).update(
+                status=Order.Status.FAILED,
+                processing_paused=False,
+            )
+            broadcast_status(order_id, Order.Status.FAILED, {"error": "No photos found"})
+            return
 
         total = len(image_files)
         processed = 0
         manual_review = 0
 
-        for i, url in enumerate(image_files):
+        for i, (url, linked_subject_id) in enumerate(image_files):
             if not _wait_for_processing_resume(order_id):
                 logger.info("Processing for order %s stopped after its state changed", order_id)
                 return
             print(f"AI Engine working on: {url}")
 
             try: 
-                _, photo_result = process_single_photo(url, order_id)
+                if linked_subject_id is not None:
+                    linked_subject = Subject.objects.select_related("order").get(
+                        id=linked_subject_id,
+                        order_id=order_id,
+                    )
+                    _, photo_result = process_linked_subject_photo(linked_subject)
+                else:
+                    _, photo_result = process_single_photo(url, order_id)
 
                 if photo_result == 'manual_review':
                     manual_review += 1

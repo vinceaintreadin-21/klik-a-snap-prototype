@@ -55,7 +55,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           next[order.id] = {
             processed: order.processed_count,
             manual_review: order.manual_review_count,
-            total: order.student_count,
+            total: order.uploaded_count ?? order.student_count,
           };
         }
       }
@@ -190,12 +190,16 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             try {
               const studentsRes = await api.get(`/orders/${order.id}/students/`);
               const students: any[] = studentsRes.data;
-              const manual_review = students.filter(
-                s => s.photo_status === 'MANUAL_REVIEW' ||
-                     (s.photo_status === 'PENDING' && !s.original_photo_url)
+              const photoRows = students.filter(
+                s => Boolean(s.original_photo_url) || Boolean(s.processing_attempt_id)
+              );
+              const manual_review = photoRows.filter(
+                s => s.photo_status === 'MANUAL_REVIEW'
               ).length;
-              const processed = students.filter(s => s.photo_status === 'PROCESSED').length;
-              const total = students.length;
+              const processed = photoRows.filter(
+                s => s.photo_status === 'PROCESSED'
+              ).length;
+              const total = Math.max(order.uploaded_count ?? 0, photoRows.length);
               setProgress(prev => ({
                 ...prev,
                 [order.id]: { processed, manual_review, total },

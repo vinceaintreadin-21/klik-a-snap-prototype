@@ -177,6 +177,103 @@ def process_single_photo(image_path, order_id):
                 order_id,
             )
 
+
+def process_linked_subject_photo(subject):
+    """Process a photo already assigned to a subject, without decoding its QR."""
+    started = perf_counter()
+    image_path = subject.original_photo_url
+    attempt = ProcessingAttempt(
+        order_id=subject.order_id,
+        subject=subject,
+        started_at=timezone.now(),
+        outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+        fail_reason="unexpected_error",
+        source_photo_url=image_path or "",
+        stage="reading_photo",
+        qr_detected=False,
+        record_matched=True,
+    )
+    outcome = "manual_review"
+
+    try:
+        if not image_path:
+            attempt.fail_reason = "error"
+            subject.photo_status = Subject.PhotoStatus.MANUAL_REVIEW
+            subject.fail_reason = "error"
+            subject.save(update_fields=["photo_status", "fail_reason", "updated_at"])
+            return subject, outcome
+
+        response = requests.get(image_path, timeout=15)
+        response.raise_for_status()
+        image_array = np.frombuffer(response.content, np.uint8)
+        image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+        if image is None:
+            attempt.fail_reason = "error"
+            attempt.source_photo_corrupt = True
+            subject.photo_status = Subject.PhotoStatus.MANUAL_REVIEW
+            subject.fail_reason = "error"
+            subject.save(update_fields=["photo_status", "fail_reason", "updated_at"])
+            return subject, outcome
+
+        attempt.stage = "detecting_face"
+        cropped_path, face_found, detector, confidence = _crop_face(
+            subject.order_id, image, image_path
+        )
+        attempt.detector = detector
+        attempt.face_confidence = confidence
+        if not cropped_path or not face_found:
+            attempt.fail_reason = "no_face"
+            subject.photo_status = Subject.PhotoStatus.MANUAL_REVIEW
+            subject.fail_reason = "no_face"
+            subject.save(update_fields=["photo_status", "fail_reason", "updated_at"])
+            return subject, outcome
+
+        layouts = subject.order.layouts.all()
+        if not layouts.exists():
+            attempt.stage = "checking_layout"
+            attempt.fail_reason = "no_layout"
+            subject.photo_status = Subject.PhotoStatus.MANUAL_REVIEW
+            subject.fail_reason = "no_layout"
+            subject.save(update_fields=["photo_status", "fail_reason", "updated_at"])
+            return subject, outcome
+
+        attempt.stage = "rendering_id"
+        outputs = {}
+        for layout in layouts:
+            outputs[layout.side] = _render_id_card(cropped_path, subject, layout)
+
+        subject.processed_photo = outputs.get("FRONT") or list(outputs.values())[0]
+        subject.processed_photo_back = outputs.get("BACK")
+        subject.photo_status = Subject.PhotoStatus.PROCESSED
+        subject.fail_reason = ""
+        subject.is_approved = False
+        subject.operator_reviewed_at = None
+        subject.save(update_fields=[
+            "processed_photo", "processed_photo_back", "photo_status",
+            "fail_reason", "is_approved", "operator_reviewed_at", "updated_at",
+        ])
+        attempt.outcome = ProcessingAttempt.Outcome.PROCESSED
+        attempt.fail_reason = ""
+        outcome = "processed"
+        return subject, outcome
+    except Exception:
+        logger.exception("Linked photo processing failed for subject %s", subject.pk)
+        attempt.fail_reason = "error"
+        subject.photo_status = Subject.PhotoStatus.MANUAL_REVIEW
+        subject.fail_reason = "error"
+        subject.save(update_fields=["photo_status", "fail_reason", "updated_at"])
+        return subject, outcome
+    finally:
+        attempt.elapsed_ms = round((perf_counter() - started) * 1000)
+        attempt.finished_at = timezone.now()
+        try:
+            attempt.save()
+        except DatabaseError:
+            logger.exception(
+                "Could not save linked photo processing metrics for subject %s",
+                subject.pk,
+            )
+
 def _read_photo_qr(img):
     detector = cv2.QRCodeDetector()
 
