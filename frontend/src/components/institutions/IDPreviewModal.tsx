@@ -82,29 +82,29 @@ export default function IDPreviewModal({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
             <div className="absolute inset-0 bg-[rgba(15,23,42,0.4)] backdrop-blur-[2px]" onClick={onClose} />
-            <div className="relative max-h-[92vh] w-[min(520px,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)]">
+            <div className="relative max-h-[92vh] w-[min(520px,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-[var(--bg)] shadow-[0_20px_60px_rgba(0,0,0,0.18)]">
 
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-[#f1f5f9]">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
                     <div className="flex items-center gap-2">
                         {mode === 'revise' && (
                             <button onClick={() => { setError(null); setMode('preview') }}
-                                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors mr-1">
-                                <ArrowLeft size={14} className="text-[#64748b]" />
+                                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-[var(--border)] transition-colors mr-1">
+                                <ArrowLeft size={14} className="text-[var(--text)]" />
                             </button>
                         )}
-                        <div className="w-8 h-8 rounded-lg bg-[#f3e8ff] flex items-center justify-center">
-                            <CreditCard size={15} className="text-[#7e22ce]" />
+                        <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
+                            <CreditCard size={15} className="text-blue-700" />
                         </div>
                         <div>
-                            <h2 className="text-[15px] font-bold text-[#0b1c30]">
+                            <h2 className="text-base font-bold text-[var(--text-h)]">
                                 {mode === 'preview' ? 'ID Card Preview' : 'Request Revision'}
                             </h2>
-                            <p className="text-[11px] text-[#9ba3af]">{student.student_id}</p>
+                            <p className="text-xs text-[var(--text)]">{student.student_id}</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors">
-                        <X size={16} className="text-[#64748b]" />
+                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[var(--border)] transition-colors">
+                        <X size={16} className="text-[var(--text)]" />
                     </button>
                 </div>
 
@@ -116,34 +116,34 @@ export default function IDPreviewModal({
 
                 {mode === 'preview' ? (
                     <div className="flex flex-col gap-4 px-5 py-4">
-                        <div className="flex items-center justify-center gap-1 rounded-lg border border-[#e9dff3] bg-[#faf7fd] p-1">
-                            <button type="button" onClick={() => setSide('front')} aria-pressed={side === 'front'} className={cn('rounded-md px-4 py-1.5 text-[10px] font-semibold', side === 'front' ? 'bg-[#9637e8] text-white' : 'text-[#777286]')}>Front</button>
-                            <button type="button" disabled={!student.processed_photo_back} onClick={() => setSide('back')} aria-pressed={side === 'back'} className={cn('rounded-md px-4 py-1.5 text-[10px] font-semibold disabled:cursor-not-allowed disabled:opacity-40', side === 'back' ? 'bg-[#9637e8] text-white' : 'text-[#777286]')}>Back</button>
+                        <div className="flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-[var(--bg)] p-1">
+                            <button type="button" onClick={() => setSide('front')} aria-pressed={side === 'front'} className={cn('rounded-md px-4 py-1.5 text-xs font-semibold', side === 'front' ? 'bg-blue-600 text-white' : 'text-[var(--text)]')}>Front</button>
+                            <button type="button" disabled={!student.processed_photo_back} onClick={() => setSide('back')} aria-pressed={side === 'back'} className={cn('rounded-md px-4 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40', side === 'back' ? 'bg-blue-600 text-white' : 'text-[var(--text)]')}>Back</button>
                         </div>
-                        <div className="flex min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-[#e7daf4] bg-[#f7f3ff] p-3 sm:min-h-[380px]">
+                        <div className="flex min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-blue-200 bg-blue-50 p-3 sm:min-h-[380px]">
                             {(side === 'back' ? student.processed_photo_back : student.processed_photo) ? (
                                 <img src={(side === 'back' ? student.processed_photo_back : student.processed_photo) ?? undefined} alt={`${student.name} ${side} ID card`} className="max-h-[58vh] w-full object-contain" />
-                            ) : <div className="flex flex-col items-center gap-2 text-center text-[#827e90]"><CreditCard size={28} className="text-[#b6a2c6]" /><p className="text-[10px]">{side === 'back' ? 'No back side was rendered for this ID.' : 'The rendered ID preview is unavailable.'}</p></div>}
+                            ) : <div className="flex flex-col items-center gap-2 text-center text-[var(--text)]"><CreditCard size={28} className="text-[var(--text)]" /><p className="text-xs">{side === 'back' ? 'No back side was rendered for this ID.' : 'The rendered ID preview is unavailable.'}</p></div>}
                         </div>
-                        <div className="flex items-center justify-between gap-3 text-[10px]">
-                            <span className="font-semibold text-[#302d40]">{student.name}</span>
-                            <span className="font-mono text-[#777286]">{student.student_id}</span>
+                        <div className="flex items-center justify-between gap-3 text-xs">
+                            <span className="font-semibold text-[var(--text-h)]">{student.name}</span>
+                            <span className="font-mono text-[var(--text)]">{student.student_id}</span>
                         </div>
 
                         {/* Status banner */}
                         {reviewStatus !== 'pending' && (
                             <div className={cn(
-                                'flex items-center gap-2 px-3.5 py-2.5 rounded-lg border text-[13px] font-medium',
+                                'flex items-center gap-2 px-3.5 py-2.5 rounded-lg border text-sm font-medium',
                                 reviewStatus === 'approved'
-                                    ? 'bg-[#f0fdf4] border-[#bbf7d0] text-[#166534]'
-                                    : 'bg-[#fff5f5] border-[#fca5a5] text-[#b91c1c]'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : 'bg-red-50 border-red-300 text-red-700'
                             )}>
                                 {reviewStatus === 'approved'
                                     ? <><CheckCircle2 size={15} /> This ID has been approved</>
                                     : <><AlertTriangle size={15} /> Revision requested for this ID</>}
                             </div>
                         )}
-                        {reviewStatus === 'revision' && student.revisionReason && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[10px] leading-4 text-red-800">Client revision: {student.revisionReason}</p>}
+                        {reviewStatus === 'revision' && student.revisionReason && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-4 text-red-800">Client revision: {student.revisionReason}</p>}
 
                         {/* Actions */}
                         {!readOnly && <div className="flex gap-3">
@@ -151,10 +151,10 @@ export default function IDPreviewModal({
                                 onClick={handleApprove}
                                 disabled={loading || !canApprove || reviewStatus === 'approved'}
                                 className={cn(
-                                    'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[14px] font-semibold transition-all shadow-sm',
+                                    'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm',
                                     reviewStatus === 'approved'
-                                        ? 'bg-[#dcfce7] text-[#166534] border border-[#bbf7d0] cursor-default'
-                                        : 'bg-[#7e22ce] text-white hover:bg-[#6b21a8] disabled:opacity-50'
+                                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-default'
+                                        : 'bg-blue-700 text-white hover:bg-blue-800 disabled:opacity-50'
                                 )}>
                                 <CheckCircle2 size={16} />
                                 {reviewStatus === 'approved' ? 'Approved' : loading ? 'Approving…' : 'Approve ID'}
@@ -163,10 +163,10 @@ export default function IDPreviewModal({
                                 onClick={() => { setError(null); setMode('revise') }}
                                 disabled={loading}
                                 className={cn(
-                                    'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[14px] font-semibold border transition-all',
+                                    'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold border transition-all',
                                     reviewStatus === 'revision'
-                                        ? 'bg-[#fff5f5] text-[#b91c1c] border-[#fca5a5] cursor-default'
-                                        : 'bg-white text-[#d97706] border-[#fde68a] hover:bg-[#fffbeb]'
+                                        ? 'bg-red-50 text-red-700 border-red-300 cursor-default'
+                                        : 'bg-[var(--bg)] text-amber-600 border-amber-200 hover:bg-amber-50'
                                 )}>
                                 <RotateCcw size={16} />
                                 {reviewStatus === 'revision' ? 'Revision Sent' : 'Request Revision'}
@@ -175,31 +175,31 @@ export default function IDPreviewModal({
                     </div>
                 ) : (
                     <div className="px-6 py-5 flex flex-col gap-4">
-                        <div className="bg-[#fff8ed] border border-[#fde68a] rounded-xl px-4 py-3 flex items-start gap-2.5">
-                            <AlertTriangle size={14} className="text-[#d97706] mt-0.5 shrink-0" />
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-2.5">
+                            <AlertTriangle size={14} className="text-amber-600 mt-0.5 shrink-0" />
                             <div>
-                                <p className="text-[13px] font-semibold text-[#92400e]">Requesting revision for {student.name}</p>
-                                <p className="text-[12px] text-[#92400e] opacity-80 mt-0.5">Select a reason below. The operator will be notified and the ID will be flagged for correction.</p>
+                                <p className="text-sm font-semibold text-amber-800">Requesting revision for {student.name}</p>
+                                <p className="text-sm text-amber-800 opacity-80 mt-0.5">Select a reason below. The operator will be notified and the ID will be flagged for correction.</p>
                             </div>
                         </div>
 
                         <div className="flex flex-col gap-2">
-                            <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">Reason for Revision</label>
+                            <label className="text-sm font-semibold text-[var(--text-h)] uppercase tracking-[0.4px]">Reason for Revision</label>
                             {REVISION_REASONS.map((reason) => (
                                 <label key={reason}
                                     className={cn(
                                         'flex items-center gap-3 px-4 py-3 rounded-xl border cursor-pointer transition-all',
                                         selectedReason === reason
-                                            ? 'border-[#d97706] bg-[#fffbeb]'
-                                            : 'border-[#e2e8f0] hover:border-[#fde68a] hover:bg-[#fffdf5]'
+                                            ? 'border-amber-600 bg-amber-50'
+                                            : 'border-[var(--border)] hover:border-amber-200 hover:bg-amber-50'
                                     )}>
                                     <div className={cn(
                                         'w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-all',
-                                        selectedReason === reason ? 'border-[#d97706] bg-[#d97706]' : 'border-[#c8cbd9]'
+                                        selectedReason === reason ? 'border-amber-600 bg-amber-600' : 'border-[var(--border)]'
                                     )}>
-                                        {selectedReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                        {selectedReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-[var(--bg)]" />}
                                     </div>
-                                    <span className="text-[13px] text-[#374151]">{reason}</span>
+                                    <span className="text-sm text-[var(--text-h)]">{reason}</span>
                                     <input type="radio" name="reason" value={reason} className="hidden"
                                         checked={selectedReason === reason} onChange={() => setSelectedReason(reason)} />
                                 </label>
@@ -207,8 +207,8 @@ export default function IDPreviewModal({
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">
-                                Additional Notes <span className="text-[#9ba3af] normal-case font-normal">(optional)</span>
+                            <label className="text-sm font-semibold text-[var(--text-h)] uppercase tracking-[0.4px]">
+                                Additional Notes <span className="text-[var(--text)] normal-case font-normal">(optional)</span>
                             </label>
                             <textarea
                                 value={note}
@@ -216,20 +216,20 @@ export default function IDPreviewModal({
                                 placeholder="Describe the issue in more detail..."
                                 maxLength={900}
                                 rows={3}
-                                className="border border-[#dfc5f6] rounded-lg px-3 py-2.5 text-[11px] text-[#374151] placeholder-[#aaa5b5] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#9637e8] transition-colors resize-none"
+                                className="border border-blue-200 rounded-lg px-3 py-2.5 text-xs text-[var(--text-h)] placeholder-[var(--text)] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-colors resize-none"
                             />
-                            <span className="text-right text-[8px] text-[#9690a5]">{note.length}/900</span>
+                            <span className="text-right text-xs text-[var(--text)]">{note.length}/900</span>
                         </div>
 
                         <div className="flex items-center gap-2.5">
                             <button onClick={() => { setError(null); setMode('preview') }}
-                                className="px-4 py-2.5 rounded-xl border border-[#e2e8f0] text-[13px] text-[#64748b] hover:bg-[#f8fafc] transition-colors">
+                                className="px-4 py-2.5 rounded-xl border border-[var(--border)] text-sm text-[var(--text)] hover:bg-blue-50 transition-colors">
                                 Cancel
                             </button>
                             <button
                                 onClick={handleSubmitRevision}
                                 disabled={!selectedReason || loading}
-                                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#dc2626] text-white text-[13px] font-semibold hover:bg-[#b91c1c] disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
+                                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
                                 <RotateCcw size={15} />
                                 {loading ? 'Submitting…' : 'Submit Revision'}
                             </button>

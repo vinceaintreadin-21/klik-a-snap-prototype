@@ -16,17 +16,17 @@ export default function InstitutionTopbar({ action }: { action: InstitutionHeade
   const title = PAGE_TITLES[pathname] ?? 'Client Workspace'
 
   return (
-    <header className="fixed left-[var(--sidebar-width)] right-0 top-0 z-10 flex h-[56px] items-center justify-between border-b border-[#e8eaed] bg-white px-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:px-6">
-      <h1 className="truncate text-[15px] font-semibold text-[#26243a]">{title}</h1>
+    <header className="fixed left-[var(--sidebar-width)] right-0 top-0 z-10 flex h-[56px] items-center justify-between border-b border-gray-100 bg-white px-4 shadow-sm sm:px-6">
+      <h1 className="truncate text-base font-semibold text-[var(--text-h)]">{title}</h1>
       <div className="flex items-center gap-2">
-        {action && <button type="button" onClick={action.onClick} className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#9637e8] px-3.5 py-2 text-[11px] font-semibold text-white shadow-sm hover:bg-[#8025ce"><span className="text-[15px] leading-none">＋</span>{action.label}</button>}
+        {action && <button type="button" onClick={action.onClick} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><span className="text-base leading-none">＋</span>{action.label}</button>}
         <button
           type="button"
           aria-label="Notifications"
           title="Notifications"
-          className="flex size-9 items-center justify-center rounded-lg border border-transparent transition-colors hover:border-[#e2e8f0] hover:bg-[#f8fafc]"
+          className="flex size-9 items-center justify-center rounded-lg border border-transparent transition-colors hover:border-[var(--border)] hover:bg-blue-50"
         >
-          <Bell size={16} className="text-[#64748b]" />
+          <Bell size={16} className="text-[var(--text)]" />
         </button>
       </div>
     </header>

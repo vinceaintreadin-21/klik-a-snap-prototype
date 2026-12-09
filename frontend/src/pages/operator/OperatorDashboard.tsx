@@ -10,27 +10,27 @@ import api from '../../utils/api'
 import { cn } from '../../lib/utils'
 
 const STAGES: Record<string, { label: string; badge: string; bar: string }> = {
-  PENDING: { label: 'Pending Photos', badge: 'border-purple-200 bg-purple-50 text-purple-800', bar: 'bg-purple-500' },
-  AWAITING_LAYOUT: { label: 'Awaiting Layout', badge: 'border-gray-300 bg-gray-100 text-gray-600', bar: 'bg-gray-300' },
-  PROCESSING: { label: 'Processing', badge: 'border-[#93c5fd] bg-[#dbeafe] text-[#1e40af]', bar: 'bg-purple-600' },
+  PENDING: { label: 'Pending Photos', badge: 'border-blue-200 bg-blue-50 text-blue-800', bar: 'bg-blue-500' },
+  AWAITING_LAYOUT: { label: 'Awaiting Layout', badge: 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]', bar: 'bg-blue-200' },
+  PROCESSING: { label: 'Processing', badge: 'border-blue-200 bg-blue-100 text-blue-800', bar: 'bg-blue-600' },
   NEEDS_REVIEW: { label: 'Needs Review', badge: 'border-amber-300 bg-amber-100 text-amber-800', bar: 'bg-amber-500' },
   PROOFING: { label: 'Proofing', badge: 'border-pink-300 bg-pink-100 text-pink-800', bar: 'bg-pink-500' },
   APPROVED: { label: 'Approved', badge: 'border-emerald-300 bg-emerald-100 text-emerald-800', bar: 'bg-emerald-500' },
   PRINTING: { label: 'Printing', badge: 'border-cyan-300 bg-cyan-100 text-cyan-800', bar: 'bg-cyan-500' },
   COMPLETED: { label: 'Completed', badge: 'border-emerald-300 bg-emerald-100 text-emerald-800', bar: 'bg-emerald-500' },
   FAILED: { label: 'Failed', badge: 'border-red-200 bg-red-50 text-red-700', bar: 'bg-red-500' },
-  CANCELLED: { label: 'Cancelled', badge: 'border-gray-200 bg-gray-100 text-gray-600', bar: 'bg-gray-300' },
+  CANCELLED: { label: 'Cancelled', badge: 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]', bar: 'bg-blue-200' },
 }
 
 const ACTIONS: Record<string, { label: string; route?: string; style: string }> = {
-  set_layout: { label: 'Set Up Layout', route: 'layout-builder', style: 'border-gray-400 bg-gray-200 text-gray-800 hover:bg-gray-300' },
-  upload_photos: { label: 'Upload Photos', route: 'batch-upload', style: 'border-purple-300 bg-purple-100 text-purple-900 hover:bg-purple-200' },
-  view_pipeline: { label: 'View Pipeline', route: 'pipeline', style: 'border-purple-300 bg-purple-200 text-purple-900 hover:bg-purple-300' },
+  set_layout: { label: 'Set Up Layout', route: 'layout-builder', style: 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50' },
+  upload_photos: { label: 'Upload Photos', route: 'batch-upload', style: 'border-blue-300 bg-blue-100 text-blue-900 hover:bg-blue-200' },
+  view_pipeline: { label: 'View Pipeline', route: 'pipeline', style: 'border-blue-300 bg-blue-200 text-blue-900 hover:bg-blue-300' },
   review_photos: { label: 'Review Photos', route: 'manual-review', style: 'border-amber-300 bg-amber-200 text-amber-900 hover:bg-amber-300' },
   view_proofs: { label: 'View Proofs', route: 'proofing', style: 'border-pink-300 bg-pink-200 text-pink-900 hover:bg-pink-300' },
   send_to_print: { label: 'Send to Print', style: 'border-orange-300 bg-orange-200 text-orange-900 hover:bg-orange-300' },
   mark_completed: { label: 'Mark Completed', style: 'border-emerald-400 bg-emerald-200 text-emerald-900 hover:bg-emerald-300' },
-  view_order: { label: 'View Order', route: 'proofing', style: 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' },
+  view_order: { label: 'View Order', route: 'proofing', style: 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50' },
 }
 
 const PER_PAGE = 7
@@ -57,11 +57,11 @@ function ClientIdentity({ name, logoUrl }: { name: string; logoUrl?: string | nu
   return (
     <div className="flex min-w-0 items-center gap-2">
       {logoUrl && !logoFailed ? (
-        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} className="size-8 shrink-0 rounded-full border border-purple-100 bg-white object-contain p-0.5" />
+        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} className="size-8 shrink-0 rounded-full border border-blue-100 bg-[var(--bg)] object-contain p-0.5" />
       ) : (
-        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-purple-100 text-[10px] font-bold text-purple-700">{initials}</span>
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-700">{initials}</span>
       )}
-      <p className="truncate font-semibold text-gray-900">{name}</p>
+      <p className="truncate font-semibold text-[var(--text-h)]">{name}</p>
     </div>
   )
 }
@@ -135,15 +135,15 @@ export default function OperatorDashboard() {
   }
 
   const stats = [
-    { label: 'Orders in Progress', count: inProgress, note: '', badge: `${inProgress} active`, Icon: ClipboardList, border: 'border-[#93b8ef]', icon: 'bg-[#dbeafe] text-[#1d4ed8]', badgeStyle: 'bg-[#dbeafe] text-[#1e40af]' },
+    { label: 'Orders in Progress', count: inProgress, note: '', badge: `${inProgress} active`, Icon: ClipboardList, border: 'border-blue-200', icon: 'bg-blue-100 text-blue-700', badgeStyle: 'bg-blue-100 text-blue-800' },
     { label: 'Pending Manual Reviews', count: reviewPhotos, note: `subjects in ${reviewOrders.length} order${reviewOrders.length === 1 ? '' : 's'}`, badge: reviewPhotos ? 'Action Required' : 'Up to date', Icon: AlertTriangle, border: 'border-amber-300', icon: 'bg-amber-100 text-amber-700', badgeStyle: 'bg-amber-100 text-amber-800' },
-    { label: 'Ready to Print', count: ready, note: 'approved or printing', badge: 'Queued', Icon: Printer, border: 'border-purple-300', icon: 'bg-purple-100 text-purple-700', badgeStyle: 'bg-purple-100 text-purple-800' },
+    { label: 'Ready to Print', count: ready, note: 'approved or printing', badge: 'Queued', Icon: Printer, border: 'border-blue-300', icon: 'bg-blue-100 text-blue-700', badgeStyle: 'bg-blue-100 text-blue-800' },
     { label: 'Completed', count: completed, note: '', badge: 'Total', Icon: CheckCircle2, border: 'border-emerald-300', icon: 'bg-emerald-100 text-emerald-700', badgeStyle: 'bg-emerald-100 text-emerald-800' },
   ]
 
   return (
-    <div className="w-full space-y-7 px-4 py-7 sm:px-7 lg:px-8">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+    <div className="w-full space-y-5 p-4 sm:p-6 lg:p-8">
+      <h1 className="text-xl font-bold tracking-tight text-[var(--text-h)] sm:text-2xl">
         Welcome, {user?.username ?? 'Operator'}!
       </h1>
       {error && (
@@ -163,45 +163,45 @@ export default function OperatorDashboard() {
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(({ label, count, note, badge, Icon, border, icon, badgeStyle }) => (
-          <section key={label} className={cn('rounded-2xl border bg-white p-5', border)}>
-            <div className="mb-4 flex items-start justify-between gap-2">
-              <span className={cn('grid size-11 place-items-center rounded-xl', icon)}>
+          <section key={label} className={cn('rounded-xl border bg-[var(--bg)] p-4 shadow-sm', border)}>
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <span className={cn('grid size-10 place-items-center rounded-lg', icon)}>
                 <Icon size={22} />
               </span>
               <span className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', badgeStyle)}>
                 {badge}
               </span>
             </div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-600">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text)]">
               {label}
             </h2>
             <div className="mt-3 flex flex-wrap items-baseline gap-2">
               <strong className={cn(
-                'text-3xl font-bold tabular-nums',
-                label === 'Pending Manual Reviews' && count > 0 ? 'text-amber-700' : 'text-gray-900',
+                'text-2xl font-bold tabular-nums text-[var(--text-h)]',
+                label === 'Pending Manual Reviews' && count > 0 ? 'text-amber-700' : 'text-[var(--text-h)]',
               )}>
                 {count.toLocaleString()}
               </strong>
-              {note && <span className="text-xs text-gray-500">{note}</span>}
+              {note && <span className="text-xs text-[var(--text)]">{note}</span>}
             </div>
           </section>
         ))}
       </div>
-      <section className="overflow-hidden rounded-2xl border border-purple-100 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-purple-50 px-5 py-5">
+      <section className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-blue-100 px-5 py-4">
           <div>
-            <h2 className="text-lg font-bold text-gray-900">My Assigned Orders</h2>
-            <p className="mt-1 text-sm text-gray-500">Showing {visible.length} of {filtered.length} orders</p>
+            <h2 className="text-base font-bold text-[var(--text-h)]">My Assigned Orders</h2>
+            <p className="mt-1 text-xs text-[var(--text)]">Showing {visible.length} of {filtered.length} orders</p>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <div className="relative min-w-0 flex-1">
-              <Search size={16} className="pointer-events-none absolute left-3 top-3 text-gray-400" />
+              <Search size={16} className="pointer-events-none absolute left-3 top-3 text-[var(--text)]" />
               <input
                 aria-label="Search assigned orders"
                 placeholder="Search orders…"
                 value={query}
                 onChange={event => { setQuery(event.target.value); setPage(1) }}
-                className="w-full rounded-xl border border-purple-100 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-purple-400 sm:w-64"
+                className="h-10 w-full rounded-lg border border-blue-100 bg-[var(--bg)] py-2 pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-blue-400 sm:w-64"
               />
             </div>
             <button
@@ -209,7 +209,7 @@ export default function OperatorDashboard() {
                 setSort(value => value === '' ? 'deadline' : value === 'deadline' ? 'status' : value === 'status' ? 'subjects' : '')
                 setPage(1)
               }}
-              className="flex items-center gap-2 rounded-xl border border-purple-100 px-3 py-2.5 text-sm text-gray-600"
+              className="flex h-10 items-center gap-2 rounded-lg border border-blue-100 px-3 text-sm text-[var(--text)]"
             >
               <ArrowUpDown size={16} />
               {sort ? `Sort: ${sort}` : 'Sort'}
@@ -220,7 +220,7 @@ export default function OperatorDashboard() {
         {view === 'list' ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[#eee8fa] text-[11px] uppercase tracking-wide text-purple-800">
+            <thead className="bg-blue-50 text-[11px] uppercase tracking-wide text-blue-800">
               <tr>
                 {['Order', 'Client', 'Status', 'Subjects', 'Progress', 'Deadline', 'Actions'].map(label => (
                   <th key={label} scope="col" className="whitespace-nowrap px-3 py-3 font-semibold xl:px-4">
@@ -229,7 +229,7 @@ export default function OperatorDashboard() {
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-purple-50">
+            <tbody className="divide-y divide-blue-50">
               {visible.map(order => {
                 const stage = STAGES[order.stage ?? order.status] ?? STAGES.PENDING
                 const action = ACTIONS[order.primary_action ?? '']
@@ -246,11 +246,11 @@ export default function OperatorDashboard() {
                 const dueSoon = active && daysLeft !== null && daysLeft >= 0 && daysLeft <= 7
 
                 return (
-                  <tr key={order.id} className="hover:bg-purple-50/30">
-                    <td className="px-3 py-4 font-semibold text-purple-700 xl:px-4">#{order.id}</td>
+                  <tr key={order.id} className="hover:bg-blue-50/30">
+                    <td className="px-3 py-4 font-semibold text-blue-700 xl:px-4">#{order.id}</td>
                     <td className="min-w-48 px-3 py-4 xl:px-4">
                       <ClientIdentity name={order.institution__name || order.school_name} logoUrl={order.institution__logo_url} />
-                      <p className="ml-10 mt-0.5 text-xs text-gray-500">{order.batch_name}</p>
+                      <p className="ml-10 mt-0.5 text-xs text-[var(--text)]">{order.batch_name}</p>
                     </td>
                     <td className="px-3 py-4 xl:px-4">
                       <span className={cn(
@@ -260,7 +260,7 @@ export default function OperatorDashboard() {
                         {stage.label}
                       </span>
                     </td>
-                    <td className="px-3 py-4 tabular-nums font-semibold text-purple-700 xl:px-4">
+                    <td className="px-3 py-4 tabular-nums font-semibold text-blue-700 xl:px-4">
                       {order.student_count.toLocaleString()}
                     </td>
                     <td className="min-w-40 px-3 py-4 xl:px-4">
@@ -270,18 +270,18 @@ export default function OperatorDashboard() {
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={percent}
-                        className="h-1.5 overflow-hidden rounded-full bg-purple-100"
+                        className="h-1.5 overflow-hidden rounded-full bg-blue-100"
                       >
                         <div className={cn('h-full rounded-full transition-all', stage.bar)} style={{ width: `${percent}%` }} />
                       </div>
-                      <p className="mt-2 text-xs text-gray-500">
+                      <p className="mt-2 text-xs text-[var(--text)]">
                         {done.toLocaleString()} / {order.student_count.toLocaleString()} processed
                         {review > 0 && ` · ${review} in review`}
                       </p>
                     </td>
                     <td className="whitespace-nowrap px-3 py-4 xl:px-4">
                       <span className={cn(
-                        overdue ? 'font-semibold text-red-700' : dueSoon ? 'font-semibold text-amber-700' : 'text-gray-600',
+                        overdue ? 'font-semibold text-red-700' : dueSoon ? 'font-semibold text-amber-700' : 'text-[var(--text)]',
                       )}>
                         {order.deadline
                           ? new Date(`${order.deadline}T00:00:00`).toLocaleDateString(undefined, {
@@ -319,14 +319,14 @@ export default function OperatorDashboard() {
                             />
                           )}
                         </div>
-                      ) : <span className="text-xs text-gray-400">Loading action…</span>}
+                      ) : <span className="text-xs text-[var(--text)]">Loading action…</span>}
                     </td>
                   </tr>
                 )
               })}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center text-gray-500">
+                  <td colSpan={7} className="px-5 py-14 text-center text-[var(--text)]">
                     {orders.length ? 'No matching orders.' : 'No orders assigned yet.'}
                   </td>
                 </tr>
@@ -345,31 +345,31 @@ export default function OperatorDashboard() {
                 ? Math.min(100, Math.round(done / order.student_count * 100))
                 : 0
               return (
-                <article key={order.id} className="flex flex-col rounded-xl border border-purple-100 bg-white p-5">
+                <article key={order.id} className="flex flex-col rounded-xl border border-blue-100 bg-[var(--bg)] p-4 shadow-sm">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-purple-700">#{order.id}</span>
+                    <span className="text-sm font-semibold text-blue-700">#{order.id}</span>
                     <span className={cn('rounded-md border px-2 py-1 text-xs font-semibold uppercase', stage.badge)}>
                       {stage.label}
                     </span>
                   </div>
                   <ClientIdentity name={order.institution__name || order.school_name} logoUrl={order.institution__logo_url} />
-                  <p className="mt-1 text-xs text-gray-500">{order.batch_name}</p>
-                  <p className="mt-3 text-sm text-gray-600">{order.student_count.toLocaleString()} subjects</p>
+                  <p className="mt-1 text-xs text-[var(--text)]">{order.batch_name}</p>
+                  <p className="mt-3 text-sm text-[var(--text)]">{order.student_count.toLocaleString()} subjects</p>
                   <div
                     role="progressbar"
                     aria-label={`Order ${order.id} processing progress`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={percent}
-                    className="mt-3 h-1.5 overflow-hidden rounded-full bg-purple-100"
+                    className="mt-3 h-1.5 overflow-hidden rounded-full bg-blue-100"
                   >
                     <div className={cn('h-full rounded-full', stage.bar)} style={{ width: `${percent}%` }} />
                   </div>
-                  <p className="mt-2 text-xs text-gray-500">
+                  <p className="mt-2 text-xs text-[var(--text)]">
                     {done.toLocaleString()} / {order.student_count.toLocaleString()} processed
                     {review > 0 && ` · ${review} in review`}
                   </p>
-                  <p className="mb-4 mt-3 text-xs text-gray-500">
+                  <p className="mb-4 mt-3 text-xs text-[var(--text)]">
                     Deadline {order.deadline
                       ? new Date(`${order.deadline}T00:00:00`).toLocaleDateString()
                       : '—'}
@@ -399,20 +399,20 @@ export default function OperatorDashboard() {
               )
             })}
             {visible.length === 0 && (
-              <p className="col-span-full py-10 text-center text-sm text-gray-500">
+              <p className="col-span-full py-10 text-center text-sm text-[var(--text)]">
                 {orders.length ? 'No matching orders.' : 'No orders assigned yet.'}
               </p>
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-purple-100 px-5 py-3 text-xs text-gray-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 px-5 py-3 text-xs text-[var(--text)]">
           <span>Showing {firstVisible}–{lastVisible} of {filtered.length} orders</span>
           <div className="flex items-center gap-1.5">
             <button
               aria-label="Previous page"
               disabled={currentPage === 1}
               onClick={() => setPage(currentPage - 1)}
-              className="flex h-8 items-center gap-1 rounded-md border border-purple-100 px-2 disabled:opacity-40"
+              className="flex h-8 items-center gap-1 rounded-md border border-blue-100 px-2 disabled:opacity-40"
             >
               <ChevronLeft size={14} />Prev
             </button>
@@ -425,8 +425,8 @@ export default function OperatorDashboard() {
                 className={cn(
                   'h-8 min-w-8 rounded-md border px-2 text-xs',
                   currentPage === pageNumber
-                    ? 'border-purple-600 bg-purple-600 font-semibold text-white'
-                    : 'border-purple-100 text-gray-600 hover:bg-purple-50',
+                    ? 'border-blue-600 bg-blue-600 font-semibold text-white'
+                    : 'border-blue-100 text-[var(--text)] hover:bg-blue-50',
                 )}
               >
                 {pageNumber}
@@ -436,7 +436,7 @@ export default function OperatorDashboard() {
               aria-label="Next page"
               disabled={currentPage === pageCount}
               onClick={() => setPage(currentPage + 1)}
-              className="flex h-8 items-center gap-1 rounded-md border border-purple-100 px-2 disabled:opacity-40"
+              className="flex h-8 items-center gap-1 rounded-md border border-blue-100 px-2 disabled:opacity-40"
             >
               Next<ChevronRight size={14} />
             </button>

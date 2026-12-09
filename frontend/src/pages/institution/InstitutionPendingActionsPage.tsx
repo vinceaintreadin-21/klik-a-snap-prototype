@@ -244,9 +244,9 @@ export default function InstitutionPendingActionsPage() {
     const lastVisible = Math.min(page * PAGE_SIZE, filteredActions.length)
 
     return (
-        <div className="min-h-full bg-[#f5f3ff] p-4 sm:p-6 lg:p-8">
+        <div className="min-h-full bg-blue-50 p-4 sm:p-6 lg:p-8">
             <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4">
-                <section aria-label="Pending action filters" className="flex flex-col gap-3 rounded-xl border border-[#ede9fe] bg-white p-3 sm:flex-row sm:flex-wrap sm:items-center">
+                <section aria-label="Pending action filters" className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
                     <div role="tablist" aria-label="Urgency" className="flex flex-wrap gap-2">
                         {([
                             ['all', 'All', counts.all],
@@ -255,15 +255,15 @@ export default function InstitutionPendingActionsPage() {
                         ] as const).map(([value, label, count]) => (
                             <button key={value} type="button" role="tab" aria-selected={urgencyFilter === value}
                                 onClick={() => setUrgencyFilter(value)}
-                                className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-[12px] font-semibold transition-colors ${urgencyFilter === value ? 'border-[#9333ea] bg-[#9333ea] text-white' : 'border-[#e5e7eb] bg-white text-[#374151] hover:bg-[#faf7ff]'}`}>
-                                {label}<span className={`rounded-full px-1.5 py-0.5 text-[10px] ${urgencyFilter === value ? 'bg-white/20' : 'bg-[#f3f4f6]'}`}>{count}</span>
+                                className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors ${urgencyFilter === value ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-100 bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50'}`}>
+                                {label}<span className={`rounded-full px-1.5 py-0.5 text-xs ${urgencyFilter === value ? 'bg-white/20' : 'bg-blue-50'}`}>{count}</span>
                             </button>
                         ))}
                     </div>
-                    <label className="flex items-center gap-2 text-[12px] text-[#4b5563]">
+                    <label className="flex items-center gap-2 text-sm text-[var(--text)]">
                         Type
                         <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as TypeFilter)}
-                            className="h-9 rounded-lg border border-[#ddd6fe] bg-white px-3 text-[12px] text-[#111827] outline-none focus:border-[#9333ea]">
+                            className="h-10 rounded-lg border border-blue-100 bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-blue-400">
                             <option value="all">All types</option>
                             <option value="approval">Cards need approval</option>
                             <option value="records">Records need fixing</option>
@@ -272,45 +272,45 @@ export default function InstitutionPendingActionsPage() {
                     </label>
                     <input type="search" aria-label="Search pending actions" value={search} onChange={(event) => setSearch(event.target.value)}
                         placeholder="Search order, batch or name..."
-                        className="h-9 w-full rounded-lg border border-[#ddd6fe] bg-white px-3 text-[12px] text-[#111827] outline-none placeholder:text-[#9ca3af] focus:border-[#9333ea] sm:ml-auto sm:w-64" />
+                        className="h-10 w-full rounded-lg border border-blue-100 bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none placeholder:opacity-60 focus:border-blue-400 sm:ml-auto sm:w-64" />
                 </section>
 
-                <section aria-label="Pending actions list" className="overflow-hidden rounded-xl border border-[#ede9fe] bg-white shadow-[0_2px_8px_rgba(91,33,182,0.05)]">
+                <section aria-label="Pending actions list" className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
                     {pageActions.length > 0 ? (
                         <>
                             <div className="overflow-x-auto">
                                 <table className="w-full min-w-[900px] border-collapse">
-                                    <thead className="bg-[#ede9fe]">
+                                    <thead className="bg-blue-50">
                                         <tr>
                                             {['Action', 'Order / Person', 'Details', 'Deadline', 'Urgency', 'Next Step'].map((heading) => (
-                                                <th key={heading} className="border-b border-[#ddd6fe] px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-[#4c1d95] first:pl-5">{heading}</th>
+                                                <th key={heading} className="border-b border-blue-100 px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-blue-800 first:pl-5">{heading}</th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {pageActions.map((action) => (
-                                            <tr key={action.id} className="border-t border-[#f3f0ff] hover:bg-[#fdfbff]">
+                                            <tr key={action.id} className="border-t border-blue-50 hover:bg-blue-50/40">
                                                 <td className="px-3 py-3 first:pl-5">
                                                     <div className="flex items-center gap-2.5">
-                                                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${action.kind === 'approval' ? 'bg-[#f3e8ff] text-[#7e22ce]' : action.kind === 'records' ? 'bg-[#fef3c7] text-[#b45309]' : 'bg-[#eff6ff] text-[#2563eb]'}`}>
+                                                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${action.kind === 'approval' ? 'bg-blue-100 text-blue-700' : action.kind === 'records' ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-700'}`}>
                                                             {actionIcon(action.kind)}
                                                         </span>
-                                                        <span className="text-[12px] font-bold text-[#111827]">{actionKindLabel(action.kind)}</span>
+                                                        <span className="text-sm font-bold text-[var(--text-h)]">{actionKindLabel(action.kind)}</span>
                                                     </div>
                                                 </td>
                                                 <td className="px-3 py-3">
-                                                    <span className="block max-w-[220px] text-[12px] font-semibold text-[#7e22ce]">{action.subject}</span>
+                                                    <span className="block max-w-[220px] text-sm font-semibold text-blue-700">{action.subject}</span>
                                                 </td>
-                                                <td className="max-w-[320px] px-3 py-3 text-[12px] text-[#374151]">{action.details}</td>
-                                                <td className="whitespace-nowrap px-3 py-3 text-[12px] text-[#374151]">{formatDate(action.deadline)}</td>
+                                                <td className="max-w-[320px] px-3 py-3 text-sm text-[var(--text)]">{action.details}</td>
+                                                <td className="whitespace-nowrap px-3 py-3 text-sm text-[var(--text)]">{formatDate(action.deadline)}</td>
                                                 <td className="px-3 py-3">
-                                                    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold ${action.urgent ? 'bg-[#fee2e2] text-[#991b1b]' : 'bg-[#f3f4f6] text-[#4b5563]'}`}>
-                                                        <span className={`size-1.5 rounded-full ${action.urgent ? 'bg-[#dc2626]' : 'bg-[#9ca3af]'}`} />{urgencyLabel(action)}
+                                                    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${action.urgent ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-[var(--text)]'}`}>
+                                                        <span className={`size-1.5 rounded-full ${action.urgent ? 'bg-rose-600' : 'bg-blue-300'}`} />{urgencyLabel(action)}
                                                     </span>
                                                 </td>
                                                 <td className="px-3 py-3 pr-5">
                                                     <button type="button" onClick={() => nextStep(action)} disabled={action.kind === 'invite' && resendingId === action.coordinatorId}
-                                                        className={`inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[11px] font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${action.kind === 'approval' ? 'bg-[#9333ea] text-white hover:bg-[#7e22ce]' : 'border border-[#c084fc] bg-white text-[#6b21a8] hover:bg-[#faf5ff]'}`}>
+                                                        className={`inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${action.kind === 'approval' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 bg-[var(--bg)] text-blue-700 hover:bg-blue-50'}`}>
                                                         {action.kind === 'approval' ? 'Review and Approve' : action.kind === 'records' ? 'Fix Records' : resendingId === action.coordinatorId ? 'Sending…' : 'Resend Invite'}
                                                         {action.kind !== 'invite' && <ArrowRight size={13} />}
                                                         {action.kind === 'invite' && <RefreshCw size={12} className={resendingId === action.coordinatorId ? 'animate-spin' : ''} />}
@@ -321,32 +321,32 @@ export default function InstitutionPendingActionsPage() {
                                     </tbody>
                                 </table>
                             </div>
-                            <div className="flex flex-col gap-3 border-t border-[#f3f0ff] px-4 py-3 text-[11px] text-[#4b5563] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                            <div className="flex flex-col gap-3 border-t border-blue-100 px-4 py-3 text-xs text-[var(--text)] sm:flex-row sm:items-center sm:justify-between sm:px-5">
                                 <div>
                                     <span>Showing {firstVisible}–{lastVisible} of {filteredActions.length} actions</span>
-                                    {feedback && <p role="status" className="mt-1 text-[11px] text-[#6b21a8]">{feedback}</p>}
+                                    {feedback && <p role="status" className="mt-1 text-xs text-blue-700">{feedback}</p>}
                                 </div>
                                 <nav aria-label="Pending action pages" className="flex items-center gap-1">
-                                    <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="min-h-8 rounded-lg border border-[#e5e7eb] px-3 disabled:opacity-40">‹ Prev</button>
+                                    <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="min-h-8 rounded-lg border border-[var(--border)] px-3 disabled:opacity-40">‹ Prev</button>
                                     {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
-                                        <button key={pageNumber} type="button" aria-current={page === pageNumber ? 'page' : undefined} onClick={() => setPage(pageNumber)} className={`min-h-8 min-w-8 rounded-lg border px-2 ${page === pageNumber ? 'border-[#9333ea] bg-[#9333ea] text-white' : 'border-[#e5e7eb] bg-white hover:bg-[#faf7ff]'}`}>{pageNumber}</button>
+                                        <button key={pageNumber} type="button" aria-current={page === pageNumber ? 'page' : undefined} onClick={() => setPage(pageNumber)} className={`min-h-8 min-w-8 rounded-lg border px-2 ${page === pageNumber ? 'border-blue-600 bg-blue-600 text-white' : 'border-[var(--border)] bg-[var(--bg)] hover:bg-blue-50'}`}>{pageNumber}</button>
                                     ))}
-                                    <button type="button" disabled={page === totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="min-h-8 rounded-lg border border-[#e5e7eb] px-3 disabled:opacity-40">Next ›</button>
+                                    <button type="button" disabled={page === totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="min-h-8 rounded-lg border border-[var(--border)] px-3 disabled:opacity-40">Next ›</button>
                                 </nav>
                             </div>
                         </>
                     ) : actions.length === 0 ? (
                         <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-                            <span className="flex size-14 items-center justify-center rounded-full bg-[#dcfce7] text-[#16a34a]"><CheckCircle2 size={28} /></span>
-                            <h2 className="text-[18px] font-bold text-[#111827]">You’re all caught up</h2>
-                            <p className="max-w-md text-[13px] leading-5 text-[#4b5563]">No cards to approve, records to fix, or coordinator invitations waiting. New actions will appear here when they need your attention.</p>
-                            <button type="button" onClick={() => navigate('/client/dashboard')} className="mt-1 min-h-9 rounded-lg border border-[#c084fc] px-4 text-[12px] font-semibold text-[#6b21a8] hover:bg-[#faf5ff]">Back to Dashboard</button>
+                            <span className="flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={28} /></span>
+                            <h2 className="text-lg font-bold text-[var(--text-h)]">You’re all caught up</h2>
+                            <p className="max-w-md text-sm leading-5 text-[var(--text)]">No cards to approve, records to fix, or coordinator invitations waiting. New actions will appear here when they need your attention.</p>
+                            <button type="button" onClick={() => navigate('/client/dashboard')} className="mt-1 min-h-10 rounded-lg border border-blue-200 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50">Back to Dashboard</button>
                         </div>
                     ) : (
-                        <div className="px-5 py-12 text-center text-[12px] text-[#6b7280]">No actions match these filters.</div>
+                        <div className="px-5 py-12 text-center text-sm text-[var(--text)]">No actions match these filters.</div>
                     )}
                 </section>
-                {feedback && pageActions.length === 0 && actions.length > 0 && <p role="status" className="text-[11px] text-[#6b21a8]">{feedback}</p>}
+                {feedback && pageActions.length === 0 && actions.length > 0 && <p role="status" className="text-xs text-blue-700">{feedback}</p>}
             </div>
         </div>
     )

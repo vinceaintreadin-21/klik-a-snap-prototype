@@ -15,7 +15,7 @@ export default function AdminLayout({ children }: Props) {
         * { box-sizing: border-box; }
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 99px; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
         @keyframes kas-pulse {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.4; }
@@ -28,7 +28,7 @@ export default function AdminLayout({ children }: Props) {
         renderSidebar={props => <AdminSidebar {...props} />}
       >
         <AdminTopbar />
-        <main style={{ marginTop: 60, padding: '32px 28px', flex: 1 }}>
+        <main style={{ marginTop: 60, flex: 1 }}>
           {children}
         </main>
       </ResponsiveSidebarLayout>

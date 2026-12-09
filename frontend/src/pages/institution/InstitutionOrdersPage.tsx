@@ -47,13 +47,13 @@ function getProgress(order: any) {
     const processed = Number(order.processed_count ?? 0)
     if (order.deferred_count > 0) return { pct: totalRows ? Math.round(ready * 100 / totalRows) : 0, label: `${order.deferred_count} record${order.deferred_count === 1 ? '' : 's'} need correction`, color: '#cb8200' }
     if (order.status === 'COMPLETED') return { pct: 100, label: `Delivered ${dateLabel(order.completed_at)}`, color: '#18a34a' }
-    if (order.status === 'PRINTING') return { pct: 100, label: 'Printing at KAS', color: '#8735d0' }
+    if (order.status === 'PRINTING') return { pct: 100, label: 'Printing at KAS', color: 'var(--accent)' }
     if (order.status === 'APPROVED') return { pct: 100, label: 'Approved and ready for print', color: '#18a34a' }
-    if (order.status === 'PROOFING') return { pct: totalRows ? Math.round(processed * 100 / totalRows) : 100, label: 'ID cards ready for review', color: '#8735d0' }
-    if (order.status === 'PROCESSING') return { pct: totalRows ? Math.round(processed * 100 / totalRows) : 0, label: `${processed} of ${totalRows} subjects processed`, color: '#8735d0' }
+    if (order.status === 'PROOFING') return { pct: totalRows ? Math.round(processed * 100 / totalRows) : 100, label: 'ID cards ready for review', color: 'var(--accent)' }
+    if (order.status === 'PROCESSING') return { pct: totalRows ? Math.round(processed * 100 / totalRows) : 0, label: `${processed} of ${totalRows} subjects processed`, color: 'var(--accent)' }
     if (order.status === 'CANCELLED') return { pct: 0, label: 'Order cancelled', color: '#c53030' }
     if (order.status === 'FAILED') return { pct: 0, label: 'Processing needs attention', color: '#c53030' }
-    return { pct: totalRows ? Math.round(ready * 100 / totalRows) : 0, label: ready ? `${ready} QR codes ready` : 'Subject list not sent yet', color: '#8735d0' }
+    return { pct: totalRows ? Math.round(ready * 100 / totalRows) : 0, label: ready ? `${ready} QR codes ready` : 'Subject list not sent yet', color: 'var(--accent)' }
 }
 
 function DeferredRowEditor({ row, onClose, onSaved }: {
@@ -95,22 +95,22 @@ function DeferredRowEditor({ row, onClose, onSaved }: {
 
     return (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-            <form onSubmit={handleSave} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#dfc7f5] bg-white shadow-2xl">
-                <header className="flex items-center justify-between border-b border-[#eee6f5] px-5 py-4">
-                    <div><h3 className="text-[15px] font-semibold text-[#27243a]">Fix row {row.row_number}</h3><p className="mt-1 text-[11px] text-[#777286]">A QR code is created after this row is corrected.</p></div>
-                    <button type="button" aria-label="Close editor" onClick={onClose} className="rounded-md p-2 text-[#777286] hover:bg-[#f7f2fb]"><X size={16} /></button>
+            <form onSubmit={handleSave} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-2xl">
+                <header className="flex items-center justify-between border-b border-blue-100 px-5 py-4">
+                    <div><h3 className="text-base font-semibold text-[var(--text-h)]">Fix row {row.row_number}</h3><p className="mt-1 text-xs text-[var(--text)]">A QR code is created after this row is corrected.</p></div>
+                    <button type="button" aria-label="Close editor" onClick={onClose} className="rounded-md p-2 text-[var(--text)] hover:bg-blue-50"><X size={16} /></button>
                 </header>
                 <div className="grid gap-3 overflow-y-auto p-5 sm:grid-cols-2">
-                    {!hasNameColumn && <label className="grid gap-1 text-[11px] font-medium text-[#514d60] sm:col-span-2">Subject name<input value={manualName} onChange={(event) => setManualName(event.target.value)} className="rounded-md border border-[#ded4e9] px-3 py-2 text-[12px] outline-none focus:border-[#9637e8]" /></label>}
+                    {!hasNameColumn && <label className="grid gap-1 text-xs font-medium text-[var(--text)] sm:col-span-2">Subject name<input value={manualName} onChange={(event) => setManualName(event.target.value)} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>}
                     {Object.entries(values).map(([key, value]) => (
-                        <label key={key} className="grid gap-1 text-[11px] font-medium text-[#514d60]">{key}<input value={value} onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} className="rounded-md border border-[#ded4e9] px-3 py-2 text-[12px] outline-none focus:border-[#9637e8]" /></label>
+                        <label key={key} className="grid gap-1 text-xs font-medium text-[var(--text)]">{key}<input value={value} onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>
                     ))}
                 </div>
-                <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee6f5] bg-[#fcfaff] px-5 py-3">
-                    <p role="alert" className="text-[11px] text-red-700">{error}</p>
+                <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 bg-blue-50 px-5 py-3">
+                    <p role="alert" className="text-xs text-red-700">{error}</p>
                     <div className="ml-auto flex gap-2">
-                        <button type="button" onClick={onClose} className="rounded-md border border-[#ded4e9] px-3 py-2 text-[11px] font-semibold text-[#615b70]">Cancel</button>
-                        <button type="submit" disabled={saving || !mapped.name} className="rounded-md bg-[#9637e8] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save and generate QR'}</button>
+                        <button type="button" onClick={onClose} className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text)]">Cancel</button>
+                        <button type="submit" disabled={saving || !mapped.name} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save and generate QR'}</button>
                     </div>
                 </footer>
             </form>
@@ -255,29 +255,29 @@ export default function InstitutionOrdersPage() {
 
     return (
         <div className="flex min-h-full flex-col">
-            <main className="flex flex-1 flex-col gap-4 bg-[#f6f3ff] p-4 sm:p-6 lg:p-7">
-                <section className="flex flex-col gap-3 rounded-xl border border-[#eadcf9] bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+            <main className="flex flex-1 flex-col gap-5 bg-blue-50 p-4 sm:p-6 lg:p-8">
+                <section className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap gap-2">
                         {(['All', 'Pending actions', 'In progress', 'Completed', 'Cancelled'] as const).map((tab) => (
                             <button key={tab} onClick={() => setActiveTab(tab)} className={cn(
-                                'rounded-full px-3 py-1.5 text-[10px] font-semibold transition-colors',
-                                activeTab === tab ? 'bg-[#9637e8] text-white' : 'border border-[#e9dff3] bg-white text-[#565166] hover:bg-[#faf6ff]',
+                                'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
+                                activeTab === tab ? 'bg-blue-600 text-white' : 'border border-blue-100 bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50',
                             )}>{tab} <span className="ml-1 opacity-80">{counts[tab]}</span></button>
                         ))}
                     </div>
                     <div className="relative w-full sm:max-w-[290px]">
-                        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9690a5]" />
+                        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text)]" />
                         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order ID or batch name"
-                            className="w-full rounded-md border border-[#e6dcef] bg-white py-2 pl-9 pr-3 text-[11px] text-[#3e3a4d] outline-none placeholder:text-[#aaa5b5] focus:border-[#9637e8]" />
+                            className="h-10 w-full rounded-lg border border-blue-100 bg-[var(--bg)] py-2 pl-9 pr-3 text-sm text-[var(--text)] outline-none placeholder:opacity-60 focus:border-blue-400" />
                     </div>
                 </section>
 
-                <section className="overflow-visible rounded-xl border border-[#dfc5f6] bg-white shadow-[0_2px_8px_rgba(91,33,182,0.05)]">
+                <section className="overflow-visible rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
                     <div className="overflow-x-auto rounded-t-xl">
                         <table className="w-full min-w-[930px] border-collapse">
                             <thead>
-                                <tr className="bg-[#f1e9fa]">
-                                    {['Order', 'Batch', 'Status', 'Progress', 'Created', 'Next step', ''].map((label, index) => <th key={`${label}-${index}`} className="px-3 py-2.5 text-left text-[9px] font-bold uppercase tracking-[0.45px] text-[#684a86]">{label}</th>)}
+                                <tr className="bg-blue-50">
+                                    {['Order', 'Batch', 'Status', 'Progress', 'Created', 'Next step', ''].map((label, index) => <th key={`${label}-${index}`} className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-blue-800">{label}</th>)}
                                 </tr>
                             </thead>
                             <tbody>
@@ -290,44 +290,44 @@ export default function InstitutionOrdersPage() {
                                             ? { label: 'Approve Cards', action: () => navigate(`/client/proofing?order=${order.id}`), primary: true }
                                             : { label: 'View', action: () => void loadOrderDetails(order), primary: false }
                                     return (
-                                        <tr key={order.id} className="border-t border-[#f0eaf5] hover:bg-[#fdfbff]">
-                                            <td className="whitespace-nowrap px-3 py-3 text-[10px] font-bold text-[#8735d0]">#{order.id}</td>
+                                        <tr key={order.id} className="border-t border-blue-50 hover:bg-blue-50/40">
+                                            <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-blue-700">#{order.id}</td>
                                             <td className="max-w-[220px] px-3 py-3">
-                                                <div className="truncate text-[10px] font-semibold text-[#302d40]">{order.batch_name}</div>
-                                                <div className="truncate text-[9px] text-[#827e90]">{order.school_name} · {Number(order.student_count ?? 0).toLocaleString()} subjects{order.deferred_count ? ` · ${order.deferred_count} deferred` : ''}</div>
+                                                <div className="truncate text-xs font-semibold text-[var(--text-h)]">{order.batch_name}</div>
+                                                <div className="truncate text-xs text-[var(--text)]">{order.school_name} · {Number(order.student_count ?? 0).toLocaleString()} subjects{order.deferred_count ? ` · ${order.deferred_count} deferred` : ''}</div>
                                             </td>
                                             <td className="px-3 py-3"><span className="inline-flex whitespace-nowrap rounded-full px-2 py-1 text-[8px] font-semibold" style={{ background: order.deferred_count > 0 ? '#fff0cb' : colors.bg, color: order.deferred_count > 0 ? '#9a5c00' : colors.text }}>{orderStatusLabel(order)}</span></td>
                                             <td className="min-w-[200px] px-3 py-3">
-                                                <div className="mb-1.5 h-1 overflow-hidden rounded-full bg-[#eee7f8]"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(progress.pct, 100))}%`, background: progress.color }} /></div>
-                                                <p className="max-w-[220px] truncate text-[9px] text-[#777286]">{progress.label}</p>
+                                                <div className="mb-1.5 h-1.5 overflow-hidden rounded-full bg-blue-100"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(progress.pct, 100))}%`, background: progress.color }} /></div>
+                                                <p className="max-w-[220px] truncate text-xs text-[var(--text)]">{progress.label}</p>
                                             </td>
-                                            <td className="whitespace-nowrap px-3 py-3 text-[9px] text-[#777286]">{dateLabel(order.created_at)}</td>
-                                            <td className="px-3 py-3"><button onClick={nextAction.action} className={cn('whitespace-nowrap rounded-md px-2.5 py-1.5 text-[9px] font-semibold', nextAction.primary ? 'bg-[#9637e8] text-white hover:bg-[#8025ce]' : 'border border-[#dfc5f6] text-[#7834b5] hover:bg-[#faf5ff]')}>{nextAction.label}</button></td>
+                                            <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--text)]">{dateLabel(order.created_at)}</td>
+                                            <td className="px-3 py-3"><button onClick={nextAction.action} className={cn('whitespace-nowrap rounded-md px-3 py-2 text-xs font-semibold', nextAction.primary ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 text-blue-700 hover:bg-blue-50')}>{nextAction.label}</button></td>
                                             <td className="relative px-3 py-3 text-right">
-                                                <button aria-label={`Actions for order ${order.id}`} onClick={() => setMenuOrderId((active) => active === order.id ? null : order.id)} className="rounded-md border border-transparent p-1.5 text-[#787387] hover:border-[#e9def3] hover:bg-[#faf7fd]"><MoreVertical size={15} /></button>
+                                                <button aria-label={`Actions for order ${order.id}`} onClick={() => setMenuOrderId((active) => active === order.id ? null : order.id)} className="rounded-md border border-transparent p-1.5 text-[var(--text)] hover:border-blue-100 hover:bg-blue-50"><MoreVertical size={15} /></button>
                                                 {menuOrderId === order.id && (
-                                                    <div className="absolute right-3 top-10 z-30 w-48 overflow-hidden rounded-lg border border-[#e7d9f3] bg-white py-1 text-left shadow-lg">
-                                                        <button onClick={() => void loadOrderDetails(order)} className="flex w-full items-center gap-2 px-3 py-2 text-[10px] text-[#514c61] hover:bg-[#faf5ff]"><Eye size={12} />View details</button>
-                                                        <button onClick={() => void exportSubjects(order)} disabled={exportingOrderId === order.id} className="flex w-full items-center gap-2 px-3 py-2 text-[10px] text-[#514c61] hover:bg-[#faf5ff] disabled:opacity-50"><FileSpreadsheet size={12} />{exportingOrderId === order.id ? 'Preparing XLSX…' : 'Download subject list'}</button>
-                                                        <button onClick={() => void downloadQRs(order)} className="flex w-full items-center gap-2 px-3 py-2 text-[10px] text-[#514c61] hover:bg-[#faf5ff]"><QrCode size={12} />Download QR cards</button>
-                                                        <div className="my-1 border-t border-[#f0eaf5]" />
-                                                        <button disabled title="Order cancellation is disabled. See the UI revamp checkpoint for the proposed cancellation rule." className="flex w-full cursor-not-allowed items-center gap-2 px-3 py-2 text-[10px] text-[#bd7777] opacity-60"><X size={12} />Cancel order</button>
+                                                    <div className="absolute right-3 top-10 z-30 w-48 overflow-hidden rounded-lg border border-blue-200 bg-[var(--bg)] py-1 text-left shadow-lg">
+                                                        <button onClick={() => void loadOrderDetails(order)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50"><Eye size={14} />View details</button>
+                                                        <button onClick={() => void exportSubjects(order)} disabled={exportingOrderId === order.id} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50 disabled:opacity-50"><FileSpreadsheet size={14} />{exportingOrderId === order.id ? 'Preparing XLSX…' : 'Download subject list'}</button>
+                                                        <button onClick={() => void downloadQRs(order)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50"><QrCode size={14} />Download QR cards</button>
+                                                        <div className="my-1 border-t border-blue-100" />
+                                                        <button disabled title="Order cancellation is disabled. See the UI revamp checkpoint for the proposed cancellation rule." className="flex w-full cursor-not-allowed items-center gap-2 px-3 py-2 text-xs text-red-700 opacity-60"><X size={14} />Cancel order</button>
                                                     </div>
                                                 )}
                                             </td>
                                         </tr>
                                     )
                                 })}
-                                {pageData.length === 0 && <tr><td colSpan={7} className="px-4 py-12 text-center text-[11px] text-[#777286]">No orders match this view.</td></tr>}
+                                {pageData.length === 0 && <tr><td colSpan={7} className="px-4 py-12 text-center text-sm text-[var(--text)]">No orders match this view.</td></tr>}
                             </tbody>
                         </table>
                     </div>
-                    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee8f4] px-3 py-2.5 text-[9px] text-[#777286] sm:px-4">
+                    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 px-4 py-3 text-xs text-[var(--text)]">
                         <span>Showing {filtered.length === 0 ? 0 : (page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, filtered.length)} of {filtered.length} orders</span>
                         <div className="flex items-center gap-2">
-                            <button aria-label="Previous page" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} className="rounded border border-[#e7deef] p-1 disabled:opacity-40"><ChevronLeft size={13} /></button>
+                            <button aria-label="Previous page" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button>
                             <span>Page {page} of {totalPages}</span>
-                            <button aria-label="Next page" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page === totalPages} className="rounded border border-[#e7deef] p-1 disabled:opacity-40"><ChevronRight size={13} /></button>
+                            <button aria-label="Next page" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page === totalPages} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button>
                         </div>
                     </footer>
                 </section>
@@ -335,38 +335,38 @@ export default function InstitutionOrdersPage() {
 
             {selectedOrder && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedOrder(null) }}>
-                    <section role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.id} details`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#dfc5f6] bg-white shadow-2xl">
-                        <header className="flex items-start justify-between gap-4 border-b border-[#eee8f4] px-5 py-4">
-                            <div><h2 className="text-[15px] font-bold text-[#29263b]">Order #{selectedOrder.id} · {selectedOrder.batch_name}</h2><p className="mt-1 text-[10px] text-[#777286]">{selectedOrder.school_name} · {Number(selectedOrder.student_count ?? 0).toLocaleString()} subjects · {Number(selectedOrder.deferred_count ?? 0)} deferred · Deadline {dateLabel(selectedOrder.deadline)}</p></div>
-                            <button aria-label="Close order details" onClick={() => setSelectedOrder(null)} className="rounded-md p-2 text-[#777286] hover:bg-[#f7f2fb]"><X size={16} /></button>
+                    <section role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.id} details`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-2xl">
+                        <header className="flex items-start justify-between gap-4 border-b border-blue-100 px-5 py-4">
+                            <div><h2 className="text-base font-bold text-[var(--text-h)]">Order #{selectedOrder.id} · {selectedOrder.batch_name}</h2><p className="mt-1 text-xs text-[var(--text)]">{selectedOrder.school_name} · {Number(selectedOrder.student_count ?? 0).toLocaleString()} subjects · {Number(selectedOrder.deferred_count ?? 0)} deferred · Deadline {dateLabel(selectedOrder.deadline)}</p></div>
+                            <button aria-label="Close order details" onClick={() => setSelectedOrder(null)} className="rounded-md p-2 text-[var(--text)] hover:bg-blue-50"><X size={16} /></button>
                         </header>
-                        <div className="flex items-center gap-2 border-b border-[#eee8f4] px-5 py-3">
-                            <button onClick={() => { setModalTab('subjects'); setModalPage(1) }} className={cn('rounded-full px-3 py-1.5 text-[10px] font-semibold', modalTab === 'subjects' ? 'bg-[#9637e8] text-white' : 'bg-[#f4eef9] text-[#60596c]')}>Subjects ({subjects.length})</button>
-                            <button onClick={() => { setModalTab('deferred'); setModalPage(1) }} className={cn('rounded-full px-3 py-1.5 text-[10px] font-semibold', modalTab === 'deferred' ? 'bg-[#9637e8] text-white' : 'bg-[#f4eef9] text-[#60596c]')}>Deferred ({deferredRows.length})</button>
+                        <div className="flex items-center gap-2 border-b border-blue-100 px-5 py-3">
+                            <button onClick={() => { setModalTab('subjects'); setModalPage(1) }} className={cn('rounded-full px-3 py-1.5 text-xs font-semibold', modalTab === 'subjects' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-[var(--text)]')}>Subjects ({subjects.length})</button>
+                            <button onClick={() => { setModalTab('deferred'); setModalPage(1) }} className={cn('rounded-full px-3 py-1.5 text-xs font-semibold', modalTab === 'deferred' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-[var(--text)]')}>Deferred ({deferredRows.length})</button>
                         </div>
-                        {detailsError ? <p role="alert" className="px-5 py-10 text-center text-[11px] text-red-700">{detailsError}</p> : loadingDetails ? <p className="px-5 py-12 text-center text-[11px] text-[#777286]">Loading order details…</p> : (
+                        {detailsError ? <p role="alert" className="px-5 py-10 text-center text-xs text-red-700">{detailsError}</p> : loadingDetails ? <p className="px-5 py-12 text-center text-xs text-[var(--text)]">Loading order details…</p> : (
                             <div className="min-h-0 flex-1 overflow-auto">
                                 {modalTab === 'subjects' ? (
-                                    <table className="w-full min-w-[570px] text-left text-[10px]">
-                                        <thead className="sticky top-0 bg-[#f5effb] text-[9px] uppercase text-[#684a86]"><tr><th className="px-4 py-3">ID number</th><th className="px-4 py-3">Subject name</th><th className="px-4 py-3">Group</th><th className="px-4 py-3">Section / position</th><th className="px-4 py-3">Status</th></tr></thead>
-                                        <tbody>{modalPageRows.map((subject) => <tr key={subject.id} className="border-t border-[#f0eaf5]"><td className="px-4 py-2.5 font-medium text-[#8735d0]">{subject.student_id}</td><td className="px-4 py-2.5 text-[#393548]">{subject.full_name}</td><td className="px-4 py-2.5 text-[#696578]">{subject.grade_level || '—'}</td><td className="px-4 py-2.5 text-[#696578]">{subject.section || subject.extra_data?.section || subject.extra_data?.['Section / Position'] || subject.extra_data?.['Section/Position'] || '—'}</td><td className="px-4 py-2.5 text-[#696578]">{subject.photo_status}</td></tr>)}</tbody>
+                                    <table className="w-full min-w-[570px] text-left text-xs">
+                                        <thead className="sticky top-0 bg-blue-50 text-[10px] font-semibold uppercase text-blue-800"><tr><th className="px-4 py-3">ID number</th><th className="px-4 py-3">Subject name</th><th className="px-4 py-3">Group</th><th className="px-4 py-3">Section / position</th><th className="px-4 py-3">Status</th></tr></thead>
+                                        <tbody>{modalPageRows.map((subject) => <tr key={subject.id} className="border-t border-blue-50"><td className="px-4 py-2.5 font-medium text-blue-700">{subject.student_id}</td><td className="px-4 py-2.5 text-[var(--text-h)]">{subject.full_name}</td><td className="px-4 py-2.5 text-[var(--text)]">{subject.grade_level || '—'}</td><td className="px-4 py-2.5 text-[var(--text)]">{subject.section || subject.extra_data?.section || subject.extra_data?.['Section / Position'] || subject.extra_data?.['Section/Position'] || '—'}</td><td className="px-4 py-2.5 text-[var(--text)]">{subject.photo_status}</td></tr>)}</tbody>
                                     </table>
                                 ) : (
-                                    <div className="divide-y divide-[#f0eaf5]">
+                                    <div className="divide-y divide-blue-50">
                                         {modalPageRows.map((row) => (
                                             <div key={row.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
-                                                <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold text-[#393548]">Spreadsheet row {row.row_number}</p><p className="mt-1 text-[9px] text-[#ab6800]">{(row.errors ?? []).map((error: any) => error.message).join(' · ') || (row.resolved_subject_id ? 'QR code needs retry' : 'Needs correction')}</p><p className="mt-1 truncate text-[9px] text-[#888397]">{Object.entries(row.raw_data ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</p></div>
-                                                <button onClick={() => setEditingDeferredRow({ ...row, order_id: selectedOrder.id })} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#9637e8] px-3 py-2 text-[10px] font-semibold text-white hover:bg-[#8025ce]"><AlertTriangle size={12} />{row.resolved_subject_id ? 'Retry QR' : 'Fix row'}</button>
+                                                <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[var(--text-h)]">Spreadsheet row {row.row_number}</p><p className="mt-1 text-xs text-amber-700">{(row.errors ?? []).map((error: any) => error.message).join(' · ') || (row.resolved_subject_id ? 'QR code needs retry' : 'Needs correction')}</p><p className="mt-1 truncate text-xs text-[var(--text)]">{Object.entries(row.raw_data ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</p></div>
+                                                <button onClick={() => setEditingDeferredRow({ ...row, order_id: selectedOrder.id })} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><AlertTriangle size={14} />{row.resolved_subject_id ? 'Retry QR' : 'Fix row'}</button>
                                             </div>
                                         ))}
-                                        {deferredRows.length === 0 && <p className="px-4 py-10 text-center text-[11px] text-[#777286]">No deferred rows need correction.</p>}
+                                        {deferredRows.length === 0 && <p className="px-4 py-10 text-center text-xs text-[var(--text)]">No deferred rows need correction.</p>}
                                     </div>
                                 )}
                             </div>
                         )}
-                        <footer className="flex items-center justify-between border-t border-[#eee8f4] px-5 py-3 text-[10px] text-[#777286]">
+                        <footer className="flex items-center justify-between border-t border-blue-100 px-5 py-3 text-xs text-[var(--text)]">
                             <span>{modalRows.length ? `Showing ${(modalPage - 1) * MODAL_PAGE_SIZE + 1}–${Math.min(modalPage * MODAL_PAGE_SIZE, modalRows.length)} of ${modalRows.length}` : 'No rows'}</span>
-                            <div className="flex items-center gap-2"><button aria-label="Previous detail page" onClick={() => setModalPage((current) => Math.max(1, current - 1))} disabled={modalPage === 1} className="rounded border border-[#e7deef] p-1 disabled:opacity-40"><ChevronLeft size={13} /></button><span>Page {modalPage} of {modalTotalPages}</span><button aria-label="Next detail page" onClick={() => setModalPage((current) => Math.min(modalTotalPages, current + 1))} disabled={modalPage === modalTotalPages} className="rounded border border-[#e7deef] p-1 disabled:opacity-40"><ChevronRight size={13} /></button></div>
+                            <div className="flex items-center gap-2"><button aria-label="Previous detail page" onClick={() => setModalPage((current) => Math.max(1, current - 1))} disabled={modalPage === 1} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button><span>Page {modalPage} of {modalTotalPages}</span><button aria-label="Next detail page" onClick={() => setModalPage((current) => Math.min(modalTotalPages, current + 1))} disabled={modalPage === modalTotalPages} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button></div>
                         </footer>
                     </section>
                 </div>
