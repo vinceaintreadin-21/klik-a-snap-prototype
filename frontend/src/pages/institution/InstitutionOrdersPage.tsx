@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import {
     AlertTriangle, ChevronLeft, ChevronRight, Eye, FileSpreadsheet,
     MoreVertical, QrCode, Search, X,
@@ -95,7 +96,7 @@ function DeferredRowEditor({ row, onClose, onSaved }: {
 
     return (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-            <form onSubmit={handleSave} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-2xl">
+            <form onSubmit={handleSave} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-blue-200 bg-white shadow-2xl">
                 <header className="flex items-center justify-between border-b border-blue-100 px-5 py-4">
                     <div><h3 className="text-base font-semibold text-[var(--text-h)]">Fix row {row.row_number}</h3><p className="mt-1 text-xs text-[var(--text)]">A QR code is created after this row is corrected.</p></div>
                     <button type="button" aria-label="Close editor" onClick={onClose} className="rounded-md p-2 text-[var(--text)] hover:bg-blue-50"><X size={16} /></button>
@@ -127,6 +128,7 @@ export default function InstitutionOrdersPage() {
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
     const [menuOrderId, setMenuOrderId] = useState<number | null>(null)
+    const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null)
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null)
     const [modalTab, setModalTab] = useState<ModalTab>('subjects')
     const [subjects, setSubjects] = useState<any[]>([])
@@ -180,6 +182,7 @@ export default function InstitutionOrdersPage() {
         setLoadingDetails(true)
         setDetailsError('')
         setMenuOrderId(null)
+        setMenuPosition(null)
         try {
             const [subjectResponse, deferredResponse] = await Promise.all([
                 api.get(`/orders/${order.id}/students/`),
@@ -208,6 +211,7 @@ export default function InstitutionOrdersPage() {
 
     const downloadQRs = async (order: any) => {
         setMenuOrderId(null)
+        setMenuPosition(null)
         try {
             const response = await api.get(`/orders/${order.id}/qr-codes/download/`, { responseType: 'blob' })
             const url = URL.createObjectURL(response.data)
@@ -224,6 +228,7 @@ export default function InstitutionOrdersPage() {
     const exportSubjects = async (order: any) => {
         setExportingOrderId(order.id)
         setMenuOrderId(null)
+        setMenuPosition(null)
         try {
             const response = await api.get(`/orders/${order.id}/students/`)
             await downloadSubjectListXlsx(order, response.data ?? [])
@@ -304,16 +309,20 @@ export default function InstitutionOrdersPage() {
                                             <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--text)]">{dateLabel(order.created_at)}</td>
                                             <td className="px-3 py-3"><button onClick={nextAction.action} className={cn('whitespace-nowrap rounded-md px-3 py-2 text-xs font-semibold', nextAction.primary ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 text-blue-700 hover:bg-blue-50')}>{nextAction.label}</button></td>
                                             <td className="relative px-3 py-3 text-right">
-                                                <button aria-label={`Actions for order ${order.id}`} onClick={() => setMenuOrderId((active) => active === order.id ? null : order.id)} className="rounded-md border border-transparent p-1.5 text-[var(--text)] hover:border-blue-100 hover:bg-blue-50"><MoreVertical size={15} /></button>
-                                                {menuOrderId === order.id && (
-                                                    <div className="absolute right-3 top-10 z-30 w-48 overflow-hidden rounded-lg border border-blue-200 bg-[var(--bg)] py-1 text-left shadow-lg">
-                                                        <button onClick={() => void loadOrderDetails(order)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50"><Eye size={14} />View details</button>
-                                                        <button onClick={() => void exportSubjects(order)} disabled={exportingOrderId === order.id} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50 disabled:opacity-50"><FileSpreadsheet size={14} />{exportingOrderId === order.id ? 'Preparing XLSX…' : 'Download subject list'}</button>
-                                                        <button onClick={() => void downloadQRs(order)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50"><QrCode size={14} />Download QR cards</button>
-                                                        <div className="my-1 border-t border-blue-100" />
-                                                        <button disabled title="Order cancellation is disabled. See the UI revamp checkpoint for the proposed cancellation rule." className="flex w-full cursor-not-allowed items-center gap-2 px-3 py-2 text-xs text-red-700 opacity-60"><X size={14} />Cancel order</button>
-                                                    </div>
-                                                )}
+                                                <button aria-label={`Actions for order ${order.id}`} onClick={(event) => {
+                                                    if (menuOrderId === order.id) {
+                                                        setMenuOrderId(null)
+                                                        setMenuPosition(null)
+                                                        return
+                                                    }
+                                                    const rect = event.currentTarget.getBoundingClientRect()
+                                                    const menuHeight = 172
+                                                    setMenuPosition({
+                                                        top: rect.bottom + menuHeight > window.innerHeight ? Math.max(8, rect.top - menuHeight) : rect.bottom + 4,
+                                                        left: Math.max(8, Math.min(rect.right - 192, window.innerWidth - 200)),
+                                                    })
+                                                    setMenuOrderId(order.id)
+                                                }} className="rounded-md border border-transparent p-1.5 text-[var(--text)] hover:border-blue-100 hover:bg-blue-50"><MoreVertical size={15} /></button>
                                             </td>
                                         </tr>
                                     )
@@ -333,9 +342,27 @@ export default function InstitutionOrdersPage() {
                 </section>
             </main>
 
+            {menuOrderId !== null && menuPosition && (() => {
+                const menuOrder = orders.find((order) => order.id === menuOrderId)
+                if (!menuOrder) return null
+                return createPortal(
+                    <>
+                        <button type="button" aria-label="Close order actions" onClick={() => { setMenuOrderId(null); setMenuPosition(null) }} className="fixed inset-0 z-40 cursor-default" />
+                        <div className="fixed z-50 w-48 overflow-hidden rounded-lg border border-blue-200 bg-white py-1 text-left shadow-lg" style={{ top: menuPosition.top, left: menuPosition.left }}>
+                            <button onClick={() => void loadOrderDetails(menuOrder)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50"><Eye size={14} />View details</button>
+                            <button onClick={() => void exportSubjects(menuOrder)} disabled={exportingOrderId === menuOrder.id} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50 disabled:opacity-50"><FileSpreadsheet size={14} />{exportingOrderId === menuOrder.id ? 'Preparing XLSX…' : 'Download subject list'}</button>
+                            <button onClick={() => void downloadQRs(menuOrder)} className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[var(--text)] hover:bg-blue-50"><QrCode size={14} />Download QR cards</button>
+                            <div className="my-1 border-t border-blue-100" />
+                            <button disabled title="Order cancellation is disabled. See the UI revamp checkpoint for the proposed cancellation rule." className="flex w-full cursor-not-allowed items-center gap-2 px-3 py-2 text-xs text-red-700 opacity-60"><X size={14} />Cancel order</button>
+                        </div>
+                    </>,
+                    document.body,
+                )
+            })()}
+
             {selectedOrder && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedOrder(null) }}>
-                    <section role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.id} details`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-2xl">
+                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedOrder(null) }}>
+                    <section role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.id} details`} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-blue-200 bg-white shadow-2xl">
                         <header className="flex items-start justify-between gap-4 border-b border-blue-100 px-5 py-4">
                             <div><h2 className="text-base font-bold text-[var(--text-h)]">Order #{selectedOrder.id} · {selectedOrder.batch_name}</h2><p className="mt-1 text-xs text-[var(--text)]">{selectedOrder.school_name} · {Number(selectedOrder.student_count ?? 0).toLocaleString()} subjects · {Number(selectedOrder.deferred_count ?? 0)} deferred · Deadline {dateLabel(selectedOrder.deadline)}</p></div>
                             <button aria-label="Close order details" onClick={() => setSelectedOrder(null)} className="rounded-md p-2 text-[var(--text)] hover:bg-blue-50"><X size={16} /></button>
