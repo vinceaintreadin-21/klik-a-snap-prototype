@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
-  Plus, Search, ChevronLeft,
+  Plus, Search, ChevronLeft, ChevronRight,
   List, LayoutGrid, Ban, CheckCircle2,
   AlertTriangle, X, Building2, RefreshCw, MoreVertical,
   Upload,
@@ -81,6 +82,7 @@ function TablePager({ total, page, totalPages, onPage }: {
         {totalPages > 5 && <span className="w-8 h-8 flex items-center justify-center text-[13px] text-[#434655]">…</span>}
         <button onClick={() => onPage(Math.min(totalPages, page + 1))} disabled={page === totalPages}
           className="w-8 h-8 flex items-center justify-center rounded border border-[#e2e8f0] disabled:opacity-40 hover:bg-white transition-colors">
+          <ChevronRight size={12} className="text-[#434655]" />
         </button>
       </div>
     </div>
@@ -456,24 +458,6 @@ function ClientActionsMenu({ inst, onActivate, onSuspend, onDeactivate, onView, 
   )
 }
 
-function ClientDetailsModal({ client, orderCount, onClose }: { client: Institution; orderCount: number; onClose: () => void }) {
-  const cfg = STATUS_CFG[client.status]
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button aria-label="Close client details" className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
-      <section role="dialog" aria-modal="true" aria-labelledby="client-details-title" className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="flex items-start justify-between">
-          <div><p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Client details</p><h2 id="client-details-title" className="mt-1 text-xl font-bold text-slate-900">{client.name}</h2></div>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={16} /></button>
-        </div>
-        <div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-4"><span className="text-sm text-slate-600">Status</span><span className="rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: cfg.bg, color: cfg.text }}>{cfg.label}</span></div>
-        <dl className="mt-4 space-y-3 text-sm"><div><dt className="text-xs text-slate-500">Contact person</dt><dd className="font-medium text-slate-800">{client.contact_person}</dd></div><div><dt className="text-xs text-slate-500">Email</dt><dd className="font-medium text-slate-800">{client.contact_email}</dd></div><div><dt className="text-xs text-slate-500">Address</dt><dd className="font-medium text-slate-800">{client.address || '—'}</dd></div><div><dt className="text-xs text-slate-500">Orders</dt><dd className="font-medium text-slate-800">{orderCount} {orderCount === 1 ? 'order' : 'orders'}</dd></div></dl>
-        <div className="mt-6 flex justify-end"><button onClick={onClose} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700">Close</button></div>
-      </section>
-    </div>
-  )
-}
-
 // ── Grid card ──────────────────────────────────────────────────────────────────
 
 function InstitutionCard({
@@ -522,6 +506,7 @@ function InstitutionCard({
 // ── Main page ──────────────────────────────────────────────────────────────────
 
 const InstitutionsPage = () => {
+  const navigate = useNavigate()
   const { institutions, loading, error, refetch } = useInstitutions()
   const { orders: clientOrders } = useAdminOrders()
   const updateInst = useUpdateInstitution()
@@ -530,7 +515,6 @@ const InstitutionsPage = () => {
   const [selInst, setSelInst] = useState<Institution | null>(null)
   const [rowSel, setRowSel]  = useState<Set<number>>(new Set())
   const [view, setView]      = useState<'table' | 'grid'>('table')
-  const [viewClient, setViewClient] = useState<Institution | null>(null)
 
   // Filters
   const [search, setSearch]     = useState('')
@@ -565,6 +549,7 @@ const InstitutionsPage = () => {
   }
 
   const openModal = (m: ModalType, inst: Institution) => { updateInst.clearError(); setSelInst(inst); setModal(m) }
+  const openClient = (inst: Institution) => navigate(`/admin/institutions/${inst.id}`)
   const closeModal = () => { setModal(null); setSelInst(null) }
 
   const totalCount    = list.length
@@ -774,8 +759,8 @@ const InstitutionsPage = () => {
                           <td className="px-4 py-2.5 text-center text-[9px] text-slate-600">{orderCounts[inst.id] ?? 0} {orderCounts[inst.id] === 1 ? 'order' : 'orders'}</td>
                           <td className="px-4 py-2.5">
                             <div className="flex items-center justify-end gap-1.5">
-                              <button onClick={() => setViewClient(inst)} className="whitespace-nowrap rounded-md bg-violet-600 px-2.5 py-1.5 text-[9px] font-semibold text-white hover:bg-violet-700">View Client</button>
-                              <ClientActionsMenu inst={inst} onActivate={(i) => openModal('activate', i)} onSuspend={(i) => openModal('suspend', i)} onDeactivate={openDeactivation} onView={setViewClient} disabled={updateInst.loading} />
+                              <button onClick={() => openClient(inst)} className="whitespace-nowrap rounded-md bg-violet-600 px-2.5 py-1.5 text-[9px] font-semibold text-white hover:bg-violet-700">View Client</button>
+                              <ClientActionsMenu inst={inst} onActivate={(i) => openModal('activate', i)} onSuspend={(i) => openModal('suspend', i)} onDeactivate={openDeactivation} onView={openClient} disabled={updateInst.loading} />
                             </div>
                           </td>
                         </tr>
@@ -805,7 +790,7 @@ const InstitutionsPage = () => {
               onSuspend={(i) => openModal('suspend', i)}
               onActivate={(i) => openModal('activate', i)}
               onDeactivate={openDeactivation}
-              onView={setViewClient}
+              onView={openClient}
               orderCount={orderCounts[inst.id] ?? 0}
               disabled={updateInst.loading}
             />
@@ -844,8 +829,6 @@ const InstitutionsPage = () => {
           onClose={closeModal}
         />
       )}
-
-      {viewClient && <ClientDetailsModal client={viewClient} orderCount={orderCounts[viewClient.id] ?? 0} onClose={() => setViewClient(null)} />}
 
       {deactivationTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

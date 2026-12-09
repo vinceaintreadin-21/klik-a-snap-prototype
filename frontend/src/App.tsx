@@ -31,6 +31,7 @@ import CoordinatorJoin from './pages/CoordinatorJoin';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminOrders from './pages/admin/AdminOrders';
 import InstitutionsPage from './pages/admin/InstitutionsPage';
+import AdminClientDetail from './pages/admin/AdminClientDetail';
 import Operators from './pages/admin/Operators';
 import Analytics from './pages/admin/Analytics';
 import ProcessingLogsPage from './pages/admin/ProcessingLogsPage';
@@ -224,6 +225,7 @@ function App() {
                   <Routes>
                     <Route path="dashboard" element={<AdminDashboard />} />
                     <Route path="orders" element={<AdminOrders />} />
+                    <Route path="institutions/:id" element={<AdminClientDetail />} />
                     <Route path="institutions" element={<InstitutionsPage />} />
                     <Route path="operators" element={<Operators />} />
                     <Route path="analytics" element={<Analytics />} />

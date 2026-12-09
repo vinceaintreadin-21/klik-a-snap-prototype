@@ -50,7 +50,7 @@ const AdminOrderTable = ({
     <>
       <div className="overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm">
         {selected.size > 0 && (
-          <div className="flex items-center justify-between bg-violet-600 px-5 py-2 text-sm text-white">
+          <div className="flex items-center justify-between bg-violet-600 px-5 py-3 text-sm text-white">
             <span className="font-medium">{selected.size} selected</span>
             <button onClick={onClearSelection} aria-label="Clear selection" className="rounded p-1 hover:bg-white/15"><X size={15} /></button>
           </div>
@@ -61,10 +61,10 @@ const AdminOrderTable = ({
           <div className="overflow-x-auto rounded-xl">
             <table className="w-full min-w-[850px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/80">
-                  <th className="w-9 px-3 py-3"><input aria-label="Select all orders" type="checkbox" checked={allSelected} onChange={onToggleAll} className="h-3.5 w-3.5 accent-violet-600" /></th>
+                <tr className="border-b border-purple-100 bg-purple-50">
+                  <th className="w-10 px-3 py-3"><input aria-label="Select all orders" type="checkbox" checked={allSelected} onChange={onToggleAll} className="h-4 w-4 accent-violet-600" /></th>
                   {['Order', 'Client and batch', 'Operator', 'Status', 'Progress', 'Deadline', 'Action'].map((heading) => (
-                    <th key={heading} className="whitespace-nowrap px-2.5 py-3 text-[9px] font-bold uppercase tracking-[.08em] text-slate-500">{heading}</th>
+                    <th key={heading} className="whitespace-nowrap px-3 py-3 text-[10px] font-bold uppercase tracking-[.08em] text-purple-800">{heading}</th>
                   ))}
                 </tr>
               </thead>
@@ -72,22 +72,22 @@ const AdminOrderTable = ({
                 {orders.map((order) => {
                   const initials = order.assigned_operator__username?.slice(0, 1).toUpperCase() || '—'
                   return (
-                    <tr key={order.id} className={cn('border-b border-slate-100 last:border-0 hover:bg-violet-50/35', selected.has(order.id) && 'bg-violet-50/50')}>
-                      <td className="px-3 py-2.5"><input aria-label={`Select order ${order.id}`} type="checkbox" checked={selected.has(order.id)} onChange={() => onToggleRow(order.id)} className="h-3.5 w-3.5 accent-violet-600" /></td>
-                      <td className="px-2.5 py-2.5"><button onClick={() => onViewOrder(order)} className="text-[11px] font-bold text-violet-700 hover:underline">#{order.id}</button></td>
-                      <td className="max-w-[190px] px-2.5 py-2.5">
-                        <div className="truncate text-[10px] font-semibold text-slate-800">{order.institution__name || 'Client'}</div>
-                        <div className="truncate text-[9px] leading-3 text-slate-500">{order.batch_name}{order.school_name ? ` · ${order.school_name}` : ''}</div>
+                    <tr key={order.id} className={cn('border-b border-purple-50 last:border-0 hover:bg-purple-50/40', selected.has(order.id) && 'bg-violet-50/50')}>
+                      <td className="px-3 py-3"><input aria-label={`Select order ${order.id}`} type="checkbox" checked={selected.has(order.id)} onChange={() => onToggleRow(order.id)} className="h-4 w-4 accent-violet-600" /></td>
+                      <td className="px-3 py-3"><button onClick={() => onViewOrder(order)} className="text-xs font-bold text-violet-700 hover:underline">#{order.id}</button></td>
+                      <td className="max-w-[250px] px-3 py-3">
+                        <div className="truncate text-xs font-semibold text-slate-800">{order.institution__name || 'Client'}</div>
+                        <div className="truncate text-[11px] leading-4 text-slate-500">{order.batch_name}{order.school_name ? ` · ${order.school_name}` : ''}</div>
                       </td>
-                      <td className="px-2.5 py-2.5">
-                        {order.assigned_operator__username ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[10px] text-slate-700"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-violet-100 text-[8px] font-bold text-violet-700">{initials}</span>{order.assigned_operator__username}</span> : <span className="text-[10px] italic text-slate-400">Unassigned</span>}
+                      <td className="px-3 py-3">
+                        {order.assigned_operator__username ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-700"><span className="flex size-6 items-center justify-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-700">{initials}</span>{order.assigned_operator__username}</span> : <span className="text-xs italic text-slate-400">Unassigned</span>}
                       </td>
-                      <td className="px-2.5 py-2.5"><AdminOrderStatusBadge status={order.status} /></td>
-                      <td className="px-2.5 py-2.5"><ProgressCell done={order.processed_count ?? 0} total={order.student_count} /></td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 text-[10px] text-slate-600">{dateLabel(order.deadline)}</td>
-                      <td className="px-2.5 py-2.5">
+                      <td className="px-3 py-3"><AdminOrderStatusBadge status={order.status} manualReviewCount={order.manual_review_count} hasLayout={order.has_layout} /></td>
+                      <td className="px-3 py-3"><ProgressCell done={order.processed_count ?? 0} total={order.student_count} /></td>
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{dateLabel(order.deadline)}</td>
+                      <td className="px-3 py-3">
                         <div className="flex items-center gap-1.5">
-                          <button onClick={() => onViewOrder(order)} className="whitespace-nowrap rounded-md bg-violet-600 px-2.5 py-1.5 text-[10px] font-semibold text-white shadow-sm hover:bg-violet-700">View Order</button>
+                          <button onClick={() => onViewOrder(order)} className="whitespace-nowrap rounded-md bg-violet-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-violet-700">View Order</button>
                           <div className="relative">
                             <button aria-label={`More actions for order ${order.id}`} aria-expanded={openMenu === order.id} onClick={() => setOpenMenu(openMenu === order.id ? null : order.id)} className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"><MoreHorizontal size={13} /></button>
                             {openMenu === order.id && <>

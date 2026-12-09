@@ -9,6 +9,8 @@ export interface AdminOrder {
     batch_name: string 
     student_count: number 
     processed_count?: number
+    manual_review_count?: number
+    has_layout?: boolean
     status: string 
     deadline: string 
     created_at: string 

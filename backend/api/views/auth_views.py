@@ -20,6 +20,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils import timezone
 from redis.exceptions import RedisError
 from api.utils.emails import send_transactional_email
 import logging
@@ -243,6 +244,7 @@ def confirm_password_reset(request):
                 return Response({'error': ' '.join(exc.messages)}, status=400)
             user.set_password(password)
             user.save(update_fields=['password'])
+            UserProfile.objects.filter(user=user).update(last_password_reset=timezone.now())
             from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
             for outstanding in OutstandingToken.objects.filter(user=user):
                 BlacklistedToken.objects.get_or_create(token=outstanding)

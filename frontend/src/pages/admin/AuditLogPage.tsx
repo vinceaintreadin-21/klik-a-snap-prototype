@@ -1,244 +1,146 @@
-import { useState, useMemo } from 'react'
-import {
-  ChevronRight, ChevronLeft, SlidersHorizontal,
-  ChevronDown, CalendarDays, RefreshCw,
-} from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
+import ExcelJS from 'exceljs'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, Search } from 'lucide-react'
 import { useAuditLogs } from '../../hooks/useLogs'
+import { LOG_PER_PAGE, fmtDate, moduleBadge } from '../../lib/logUtils'
 import { cn } from '../../lib/utils'
-import { logInitials, logAvatarStyle, fmtDate,actionColor, moduleBadge, LOG_PER_PAGE, } from '../../lib/logUtils'
 
-// ── Pager ──────────────────────────────────────────────────────────────────────
-
-function Pager({ total, page, onPage }: { total: number; page: number; onPage: (p: number) => void }) {
-  const totalPages = Math.max(1, Math.ceil(total / LOG_PER_PAGE))
-  const from = (page - 1) * LOG_PER_PAGE + 1
-  const to   = Math.min(page * LOG_PER_PAGE, total)
+function Pager({ total, totalPages, page, onPage }: {
+  total: number
+  totalPages: number
+  page: number
+  onPage: (page: number) => void
+}) {
+  const from = total ? (page - 1) * LOG_PER_PAGE + 1 : 0
+  const to = Math.min(page * LOG_PER_PAGE, total)
+  const firstPage = Math.max(1, Math.min(page - 2, totalPages - 4))
+  const pages = Array.from({ length: Math.min(5, totalPages) }, (_, index) => firstPage + index)
   return (
-    <div className="bg-[#f8fafc] border-t border-[#f1f5f9] flex items-center justify-between px-6 py-3.5">
-      <span className="text-[12px] text-[#64748b]">
-        Showing <span className="text-[#0b1c30] font-medium">{from}–{to}</span> of{' '}
-        <span className="text-[#0b1c30] font-medium">{total}</span>
-      </span>
-      <div className="flex items-center gap-1.5">
-        <button onClick={() => onPage(Math.max(1, page - 1))} disabled={page === 1}
-          className="w-7 h-7 flex items-center justify-center rounded border border-[#e2e8f0] disabled:opacity-40 hover:bg-white transition-colors">
-          <ChevronLeft size={11} className="text-[#434655]" />
-        </button>
-        {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((p) => (
-          <button key={p} onClick={() => onPage(p)}
-            className={cn('w-7 h-7 flex items-center justify-center rounded text-[12px] font-medium transition-colors',
-              page === p ? 'bg-[#7e22ce] text-white' : 'text-[#434655] hover:bg-white border border-transparent hover:border-[#e2e8f0]')}>
-            {p}
-          </button>
-        ))}
-        {totalPages > 5 && <span className="text-[#94a3b8] text-[12px]">…</span>}
-        <button onClick={() => onPage(Math.min(totalPages, page + 1))} disabled={page === totalPages}
-          className="w-7 h-7 flex items-center justify-center rounded border border-[#e2e8f0] disabled:opacity-40 hover:bg-white transition-colors">
-          <ChevronRight size={11} className="text-[#434655]" />
-        </button>
+    <div className="flex items-center justify-between gap-3 border-t border-violet-100 bg-violet-50/50 px-4 py-3 sm:px-5">
+      <span className="text-xs text-slate-600">Showing <strong className="text-slate-800">{from}–{to}</strong> of <strong className="text-slate-800">{total}</strong> entries</span>
+      <div className="flex items-center gap-1">
+        <button aria-label="Previous page" onClick={() => onPage(Math.max(1, page - 1))} disabled={page <= 1} className="grid h-8 w-8 place-items-center rounded-lg border border-violet-200 bg-white text-slate-600 disabled:opacity-40"><ChevronLeft size={14} /></button>
+        {pages.map((number) => <button key={number} onClick={() => onPage(number)} className={cn('h-8 min-w-8 rounded-lg border px-2 text-xs font-semibold', number === page ? 'border-purple-600 bg-purple-600 text-white' : 'border-violet-200 bg-white text-slate-600 hover:bg-violet-50')}>{number}</button>)}
+        {totalPages > firstPage + pages.length - 1 && <span className="px-1 text-xs text-slate-400">…</span>}
+        <button aria-label="Next page" onClick={() => onPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages} className="grid h-8 w-8 place-items-center rounded-lg border border-violet-200 bg-white text-slate-600 disabled:opacity-40"><ChevronRight size={14} /></button>
       </div>
     </div>
   )
 }
 
-// ── Page ───────────────────────────────────────────────────────────────────────
+const humanize = (value: string) => value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
+const entityName = (model: string) => model === 'Institution' ? 'Client' : model.replace(/s$/, '')
+
+function describeAction(action: string, targetId: number, details: Record<string, unknown> | null) {
+  if (action === 'OVERRIDE_ORDER_STATUS') return `Overrode the status of order #${targetId} from ${String(details?.old_status ?? '—')} to ${String(details?.new_status ?? '—')}`
+  if (action === 'ASSIGN_OPERATOR') return `Assigned order #${targetId} to ${String(details?.assigned_operator ?? details?.operator ?? 'an operator')}`
+  if (action === 'RESET_OPERATOR_PASSWORD') return `Sent a password reset to ${String(details?.operator ?? 'the operator')}`
+  if (action === 'CREATE_OPERATOR') return `Registered operator ${String(details?.username ?? '')} and sent an activation invitation`.trim()
+  if (action.includes('INSTITUTION')) return `${humanize(action.replace(/_INSTITUTION/g, ' client'))} ${String(details?.name ?? '')}`.trim()
+  if (action.includes('ORDER')) return `${humanize(action)} #${targetId}`
+  return `${humanize(action)} #${targetId}`
+}
 
 const AuditLogPage = () => {
-  const [search,      setSearch]      = useState('')
-  const [actionF,     setActionF]     = useState('')
-  const [targetModel, setTargetModel] = useState('')
-  const [from,        setFrom]        = useState('')
-  const [to,          setTo]          = useState('')
-  const [page,        setPage]        = useState(1)
+  const [search, setSearch] = useState('')
+  const [action, setAction] = useState('')
+  const [adminUser, setAdminUser] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const [exporting, setExporting] = useState(false)
 
-  const { data, loading, error, refetch } = useAuditLogs({
-    action:       actionF     || undefined,
-    target_model: targetModel || undefined,
-    date_from:    from        || undefined,
-    date_to:      to          || undefined,
-  })
+  const filters = useMemo(() => ({
+    search: search || undefined,
+    action: action || undefined,
+    admin_user: adminUser || undefined,
+    date_from: from || undefined,
+    date_to: to || undefined,
+    page,
+    page_size: LOG_PER_PAGE,
+  }), [search, action, adminUser, from, to, page])
 
-  const filtered = useMemo(() => {
-    if (!search) return data
-    const q = search.toLowerCase()
-    return data.filter((l) =>
-      (l.admin_user ?? '').toLowerCase().includes(q) ||
-      l.action.toLowerCase().includes(q) ||
-      l.target_model.toLowerCase().includes(q) ||
-      String(l.target_id).includes(q),
-    )
-  }, [data, search])
+  const { data, count, totalPages, availableActions, availableAdmins, loading, error, fetchAll } = useAuditLogs(filters)
+  const hasFilter = Boolean(search || action || adminUser || from || to)
 
-  const pageData = filtered.slice((page - 1) * LOG_PER_PAGE, page * LOG_PER_PAGE)
-  const actions  = useMemo(() => [...new Set(data.map((l) => l.action))].sort(), [data])
-  const models   = useMemo(() => [...new Set(data.map((l) => l.target_model))].sort(), [data])
+  const exportToExcel = async () => {
+    setExporting(true)
+    try {
+      const rows = await fetchAll()
+      const workbook = new ExcelJS.Workbook()
+      const sheet = workbook.addWorksheet('Audit Log')
+      sheet.columns = [
+        { header: 'When', key: 'when', width: 24 },
+        { header: 'Who', key: 'who', width: 24 },
+        { header: 'What happened', key: 'what', width: 68 },
+        { header: 'Type', key: 'type', width: 18 },
+        { header: 'Target ID', key: 'id', width: 14 },
+        { header: 'Changes', key: 'changes', width: 60 },
+      ]
+      rows.forEach((log) => sheet.addRow({
+        when: new Date(log.created_at).toLocaleString(),
+        who: log.admin_user || 'System',
+        what: describeAction(log.action, log.target_id, log.details),
+        type: entityName(log.target_model),
+        id: log.target_id,
+        changes: JSON.stringify(log.details ?? {}),
+      }))
+      const buffer = await workbook.xlsx.writeBuffer()
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'queuebits-audit-log.xlsx'
+      link.click()
+      URL.revokeObjectURL(url)
+    } finally {
+      setExporting(false)
+    }
+  }
 
-  const hasFilter = search || actionF || targetModel || from || to
-  const clear = () => { setSearch(''); setActionF(''); setTargetModel(''); setFrom(''); setTo(''); setPage(1) }
+  const clear = () => { setSearch(''); setAction(''); setAdminUser(''); setFrom(''); setTo(''); setPage(1); setExpanded(new Set()) }
 
   return (
-    <div className="flex flex-col gap-5">
-
-      {/* Header */}
-      <div className="flex flex-col gap-1">
-        <h1 className="text-[24px] font-bold text-[#0b1c30] tracking-tight">Audit Log</h1>
+    <div className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col gap-4 rounded-xl bg-[#f8f5ff] p-3 pb-5 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2"><h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Audit Log</h1><span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-800">{count.toLocaleString()} entries</span></div>
+        <button onClick={exportToExcel} disabled={exporting || count === 0} className="inline-flex h-10 items-center gap-2 rounded-lg bg-purple-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-purple-700 disabled:opacity-50"><Download size={15} />{exporting ? 'Preparing…' : 'Export to Excel'}</button>
       </div>
 
-      {/* Summary pill */}
-      <div className="flex items-center gap-3">
-        <span className="px-3 py-1 rounded-full text-[12px] font-semibold bg-[#f1f5f9] text-[#64748b]">
-          {data.length} entries
-        </span>
-      </div>
-
-      {/* Filter bar */}
-      <div className="bg-white border border-[#e2e8f0] rounded-xl shadow-sm">
-        <div className="flex items-center gap-3 p-4 flex-wrap">
-          <div className="relative flex-1 min-w-[220px]">
-            <SlidersHorizontal size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8] pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search by admin, action, model, or ID…"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-9 pr-4 py-2.5 text-[14px] text-[#0b1c30] placeholder-[#94a3b8] focus:outline-none focus:border-[#7e22ce]"
-            />
-          </div>
-
-          <div className="relative">
-            <select value={actionF} onChange={(e) => { setActionF(e.target.value); setPage(1) }}
-              className="appearance-none bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-3 pr-8 py-2.5 text-[13px] text-[#0b1c30] cursor-pointer focus:outline-none focus:border-[#7e22ce]">
-              <option value="">Action Type: All</option>
-              {actions.map((a) => <option key={a} value={a}>{a.replace(/_/g, ' ')}</option>)}
-            </select>
-            <ChevronDown size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7280] pointer-events-none" />
-          </div>
-
-          <div className="relative">
-            <select value={targetModel} onChange={(e) => { setTargetModel(e.target.value); setPage(1) }}
-              className="appearance-none bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-3 pr-8 py-2.5 text-[13px] text-[#0b1c30] cursor-pointer focus:outline-none focus:border-[#7e22ce]">
-              <option value="">Module: All</option>
-              {models.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <ChevronDown size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b7280] pointer-events-none" />
-          </div>
-
-          <div className="flex items-center gap-2 border border-[#e2e8f0] rounded-lg px-3 py-2.5 bg-[#f8fafc]">
-            <CalendarDays size={13} className="text-[#94a3b8] shrink-0" />
-            <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1) }}
-              className="text-[13px] text-[#0b1c30] bg-transparent focus:outline-none w-[120px]" />
-            <span className="text-[#94a3b8] text-[12px]">–</span>
-            <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1) }}
-              className="text-[13px] text-[#0b1c30] bg-transparent focus:outline-none w-[120px]" />
-          </div>
-
-          <button onClick={() => refetch()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#e2e8f0] text-[13px] text-[#434655] hover:bg-gray-50 transition-colors">
-            <RefreshCw size={13} />
-          </button>
-
-          {hasFilter && (
-            <button onClick={clear} className="text-[12px] font-semibold text-[#7e22ce] hover:underline">
-              Clear
-            </button>
-          )}
+      <section className="rounded-xl border border-violet-200 bg-white p-3 shadow-sm sm:p-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="relative min-w-[220px] flex-1"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search admin, action, module, or ID" className="h-10 w-full rounded-lg border border-violet-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-purple-400" /></label>
+          <label className="relative"><span className="sr-only">Action</span><select value={action} onChange={(event) => { setAction(event.target.value); setPage(1) }} className="h-10 max-w-[200px] appearance-none rounded-lg border border-violet-200 bg-white pl-3 pr-8 text-sm text-slate-700 outline-none focus:border-purple-400"><option value="">All actions</option>{availableActions.map((item) => <option key={item} value={item}>{humanize(item)}</option>)}</select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500" /></label>
+          <label className="relative"><span className="sr-only">Performed by</span><select value={adminUser} onChange={(event) => { setAdminUser(event.target.value); setPage(1) }} className="h-10 max-w-[190px] appearance-none rounded-lg border border-violet-200 bg-white pl-3 pr-8 text-sm text-slate-700 outline-none focus:border-purple-400"><option value="">Anyone</option>{availableAdmins.map((item) => <option key={item} value={item}>{item}</option>)}</select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500" /></label>
+          <label className="flex h-10 items-center gap-2 rounded-lg border border-violet-200 bg-white px-3"><CalendarDays size={14} className="text-slate-400" /><input aria-label="From date" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1) }} className="w-[124px] bg-transparent text-xs outline-none" /><span className="text-slate-400">–</span><input aria-label="To date" type="date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1) }} className="w-[124px] bg-transparent text-xs outline-none" /></label>
+          {hasFilter && <button onClick={clear} className="px-2 text-xs font-semibold text-purple-700 hover:underline">Clear</button>}
         </div>
-      </div>
+      </section>
 
-      {/* Table */}
-      <div className="bg-white border border-[#e2e8f0] rounded-xl shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="py-14 flex flex-col items-center gap-3">
-            <div className="w-7 h-7 border-2 border-[#7e22ce] border-t-transparent rounded-full animate-spin" />
-            <p className="text-[13px] text-[#64748b]">Loading audit log…</p>
-          </div>
-        ) : error ? (
-          <div className="py-10 text-center text-[13px] text-red-600">{error}</div>
-        ) : filtered.length === 0 ? (
-          <div className="py-14 text-center text-[14px] text-[#64748b]">No audit entries match your filters.</div>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse">
-                <thead>
-                  <tr className="bg-[#f8fafc] border-b border-[#f1f5f9]">
-                    <th className="text-left px-6 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase w-[180px]">Timestamp</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase w-[200px]">Admin User</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Action</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase w-[120px]">Module</th>
-                    <th className="text-left px-4 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase w-[80px]">Target ID</th>
-                    <th className="text-right px-6 py-3 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase w-[80px]">Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageData.map((log) => {
-                    const { date, time } = fmtDate(log.created_at)
-                    const aColor  = actionColor(log.action)
-                    const mBadge  = moduleBadge(log.target_model)
-                    return (
-                      <tr key={log.id} className="border-t border-[#f1f5f9] hover:bg-[#f8fafc] transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="text-[13px] font-semibold text-[#0b1c30]">{date}</div>
-                          <div className="text-[11px] text-[#64748b] mt-0.5">{time}</div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white text-[10px] font-bold"
-                              style={logAvatarStyle(log.admin_user)}>
-                              {logInitials(log.admin_user)}
-                            </div>
-                            <div>
-                              <div className="text-[13px] font-medium text-[#0b1c30]">
-                                {log.admin_user ?? 'System'}
-                              </div>
-                              <span className={cn(
-                                'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide',
-                                log.admin_user ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#e2e8f0] text-[#475569]',
-                              )}>
-                                {log.admin_user ? 'Admin' : 'System'}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: aColor }} />
-                            <span className="text-[13px] text-[#0b1c30]">
-                              {log.action.replace(/INSTITUTION/g, 'CLIENT').replace(/_/g, ' ')}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium"
-                            style={{ background: mBadge.bg, color: mBadge.text }}>
-                            {log.target_model === 'Institution' ? 'Client' : log.target_model}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span className="text-[13px] font-mono text-[#64748b]">#{log.target_id}</span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          {log.details && Object.keys(log.details).length > 0 ? (
-                            <button
-                              title={JSON.stringify(log.details, null, 2)}
-                              className="text-[12px] font-medium text-[#7e22ce] hover:underline"
-                            >
-                              View
-                            </button>
-                          ) : (
-                            <span className="text-[12px] text-[#cbd5e1]">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <Pager total={filtered.length} page={page} onPage={setPage} />
-          </>
-        )}
-      </div>
+      <section className="overflow-hidden rounded-xl border border-violet-200 bg-white shadow-sm">
+        {loading ? <div className="py-16 text-center text-sm text-slate-500">Loading audit entries…</div> : error ? <div className="py-12 text-center text-sm text-red-600">{error}</div> : data.length === 0 ? <div className="py-16 text-center text-sm text-slate-500">No audit entries match these filters.</div> : <>
+          <div className="overflow-x-auto"><table className="w-full min-w-[900px] border-collapse text-left">
+            <thead><tr className="bg-violet-100 text-[11px] font-bold uppercase tracking-wide text-violet-900"><th className="px-4 py-3">When</th><th className="px-3 py-3">Who</th><th className="px-3 py-3">What happened</th><th className="px-3 py-3">Type</th><th className="px-3 py-3">Target</th><th className="px-4 py-3 text-right">Changes</th></tr></thead>
+            <tbody>{data.map((log) => {
+              const { date, time } = fmtDate(log.created_at)
+              const badge = moduleBadge(entityName(log.target_model))
+              const isExpanded = expanded.has(log.id)
+              return <Fragment key={log.id}>
+                <tr className="border-t border-violet-100 align-top hover:bg-violet-50/50">
+                  <td className="whitespace-nowrap px-4 py-3"><span className="block text-xs font-semibold text-slate-800">{date}</span><span className="text-[11px] text-slate-500">{time}</span></td>
+                  <td className="px-3 py-3"><span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700"><span className="grid h-7 w-7 place-items-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-800">{(log.admin_user ?? 'SY').slice(0, 2).toUpperCase()}</span>{log.admin_user || 'System'}</span></td>
+                  <td className="max-w-[500px] px-3 py-3 text-xs leading-5 text-slate-700">{describeAction(log.action, log.target_id, log.details)}</td>
+                  <td className="px-3 py-3"><span className="rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background: badge.bg, color: badge.text }}>{entityName(log.target_model)}</span></td>
+                  <td className="px-3 py-3 font-mono text-xs text-slate-600">#{log.target_id}</td>
+                  <td className="px-4 py-3 text-right"><button onClick={() => setExpanded((current) => { const next = new Set(current); isExpanded ? next.delete(log.id) : next.add(log.id); return next })} disabled={!log.details || Object.keys(log.details).length === 0} className="text-xs font-semibold text-purple-700 hover:underline disabled:text-slate-300 disabled:no-underline">{isExpanded ? 'Hide changes' : 'View changes'}</button></td>
+                </tr>
+                {isExpanded && <tr className="bg-violet-50/70"><td colSpan={6} className="px-5 py-3"><div className="overflow-x-auto"><table className="w-full max-w-3xl text-left text-xs"><thead><tr className="text-[10px] uppercase text-slate-500"><th className="py-1 pr-4">Field</th><th className="py-1 pr-4">Before</th><th className="py-1">After / details</th></tr></thead><tbody>{Object.entries(log.details ?? {}).map(([key, value]) => { const record = value && typeof value === 'object' ? value as Record<string, unknown> : null; return <tr key={key} className="border-t border-violet-100"><td className="py-1.5 pr-4 font-semibold text-slate-700">{humanize(key)}</td><td className="py-1.5 pr-4 text-slate-600">{record && 'before' in record ? String(record.before ?? '—') : '—'}</td><td className="py-1.5 text-slate-700">{record && 'after' in record ? String(record.after ?? '—') : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value)}</td></tr>})}</tbody></table></div></td></tr>}
+              </Fragment>
+            })}</tbody>
+          </table></div>
+          <Pager total={count} totalPages={totalPages} page={page} onPage={(next) => { setPage(next); setExpanded(new Set()) }} />
+        </>}
+      </section>
     </div>
   )
 }

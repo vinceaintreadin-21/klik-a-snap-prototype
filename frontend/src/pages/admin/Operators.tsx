@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   UserPlus, ChevronRight, ChevronLeft, MoreVertical,
   UserCheck, UserX, X, Search,
-  Lock, Trash2, CheckCircle2, Ban, AlertTriangle, Copy, Check,
+  Lock, Trash2, CheckCircle2, Ban, AlertTriangle,
 } from 'lucide-react'
 import {
   useOperators,
@@ -332,18 +332,10 @@ function CreateOperatorModal({ onClose, onSuccess }: { onClose: () => void; onSu
 // ── Reset Password Modal ───────────────────────────────────────────────────────
 
 function ResetPasswordModal({ op, onClose }: { op: Operator; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const { resetPassword, loading, error, success, tempPassword, reset } = useResetPassword()
+  const { resetPassword, loading, error, success, sentTo, reset } = useResetPassword()
 
   const handleClose = () => {
-    if (success && tempPassword && !copied) {
-      if (!window.confirm('You have not copied the password yet. Close anyway?')) return
-    }
     reset(); onClose()
-  }
-
-  const handleCopy = () => {
-    if (tempPassword) { navigator.clipboard.writeText(tempPassword); setCopied(true) }
   }
 
   return (
@@ -358,7 +350,7 @@ function ResetPasswordModal({ op, onClose }: { op: Operator; onClose: () => void
             </div>
             <div>
               <h2 className="text-[18px] font-bold text-[#0b1c30]">Reset Password</h2>
-              <p className="text-[13px] text-[#64748b] mt-0.5">A new temporary password will be generated</p>
+              <p className="text-[13px] text-[#64748b] mt-0.5">A password reset link will be emailed to the operator.</p>
             </div>
           </div>
           <button onClick={handleClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors">
@@ -380,12 +372,20 @@ function ResetPasswordModal({ op, onClose }: { op: Operator; onClose: () => void
 
           {!success ? (
             <>
-              <div className="flex items-start gap-2.5 bg-[#fff7ed] border border-[#fed7aa] rounded-xl px-4 py-3">
-                <AlertTriangle size={14} className="text-[#f97316] shrink-0 mt-0.5" />
-                <p className="text-[13px] text-[#92400e] leading-5">
-                  The current password will be invalidated immediately. The operator will need to use the new temporary password.
-                </p>
+              <div className="flex items-center gap-3 bg-[#faf5ff] border border-[#ede9fe] rounded-xl px-4 py-3">
+                <div className="w-10 h-10 rounded-full bg-[#ede9fe] text-[#6b21a8] text-[12px] font-bold flex items-center justify-center shrink-0">
+                  {`${op.user__first_name?.[0] ?? ''}${op.user__last_name?.[0] ?? ''}`.toUpperCase() || op.user__username.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[#111827] truncate">{`${op.user__first_name} ${op.user__last_name}`.trim() || op.user__username}</p>
+                  <p className="text-[12px] text-[#4b5563] truncate">{op.user__username} · {op.user__email}</p>
+                </div>
               </div>
+              <ul className="pl-5 flex flex-col gap-1 text-[12px] leading-5 text-[#374151]">
+                <li>The current password stops working once the operator sets a new one.</li>
+                <li>The reset link works once and expires in one hour.</li>
+                <li>This action is saved to the Audit Log.</li>
+              </ul>
               {error && (
                 <div className="px-4 py-2 bg-red-50 border border-red-200 rounded-xl text-[13px] text-red-700">{error}</div>
               )}
@@ -397,8 +397,8 @@ function ResetPasswordModal({ op, onClose }: { op: Operator; onClose: () => void
                 <button onClick={() => resetPassword(op.id)} disabled={loading}
                   className="px-5 py-2 rounded-lg bg-[#7c3aed] text-white text-[14px] font-semibold hover:bg-[#6d28d9] disabled:opacity-40 transition-colors flex items-center gap-2">
                   {loading
-                    ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Resetting…</>
-                    : <><Lock size={14} /> Reset Password</>}
+                    ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Sending…</>
+                    : <><Lock size={14} /> Send Reset Link</>}
                 </button>
               </div>
             </>
@@ -406,33 +406,11 @@ function ResetPasswordModal({ op, onClose }: { op: Operator; onClose: () => void
             <>
               <div className="flex items-start gap-3 bg-[#f0fdf4] border border-[#bbf7d0] rounded-xl px-4 py-3">
                 <CheckCircle2 size={15} className="text-[#22c55e] shrink-0 mt-0.5" />
-                <p className="text-[13px] text-[#166534]">Password reset. Copy it below before closing — it won't be shown again.</p>
-              </div>
-              <div>
-                <label className="text-[12px] font-bold text-[#64748b] tracking-[0.55px] uppercase block mb-2">New Temporary Password</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={tempPassword ?? ''}
-                    readOnly
-                    className="flex-1 border border-[#e2e8f0] rounded-xl px-4 py-2.5 text-[14px] font-mono text-[#0b1c30] bg-[#f8fafc] focus:outline-none"
-                  />
-                  <button
-                    onClick={handleCopy}
-                    className={cn(
-                      'px-3 py-2 rounded-xl border text-[13px] font-semibold transition-colors flex items-center gap-1.5',
-                      copied
-                        ? 'bg-[#f0fdf4] border-[#bbf7d0] text-[#166534]'
-                        : 'bg-[#7e22ce] border-[#7e22ce] text-white hover:bg-[#6b21a8]',
-                    )}
-                  >
-                    {copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy</>}
-                  </button>
-                </div>
+                <p className="text-[13px] text-[#166534]">A password reset link was sent to <strong>{sentTo || op.user__email}</strong>. The link expires in one hour.</p>
               </div>
               <button onClick={handleClose}
-                className="w-full py-2.5 rounded-xl bg-gray-900 text-white text-[14px] font-semibold hover:bg-gray-800 transition-colors">
-                Close
+                className="w-full py-2.5 rounded-xl bg-[#9333ea] text-white text-[14px] font-semibold hover:bg-[#7e22ce] transition-colors">
+                Done
               </button>
             </>
           )}

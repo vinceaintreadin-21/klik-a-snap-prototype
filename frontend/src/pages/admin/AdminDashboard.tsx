@@ -1,399 +1,319 @@
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ShoppingBag, CheckCircle2, AlertTriangle, Clock,
-  TrendingUp, TrendingDown, Download, ArrowUpRight,
-  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  CalendarClock,
+  CircleAlert,
+  Clock3,
+  LayoutGrid,
+  UserRound,
 } from 'lucide-react'
-import {
-  ComposedChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
-} from 'recharts'
-import { useAnalyticsOverview, useOrdersPerMonth, useManualReviewRate } from '../../hooks/useAnalytics'
-import { useAdminOrders } from '../../hooks/useAdminOrders'
+import { useAnalyticsOverview } from '../../hooks/useAnalytics'
+import { useAdminOrders, type AdminOrder } from '../../hooks/useAdminOrders'
 import { cn } from '../../lib/utils'
 
-// ── Stat card ─────────────────────────────────────────────────────────────────
+const TERMINAL_STATUSES = new Set(['COMPLETED', 'CANCELLED'])
+const PAGE_SIZE = 5
+
+function dateAtLocalMidnight(value: string) {
+  return new Date(`${value}T00:00:00`)
+}
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return '—'
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`)
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function statusPresentation(order: AdminOrder) {
+  if (order.status === 'PENDING' && order.has_layout === false) {
+    return { label: 'Awaiting Layout', className: 'bg-slate-100 text-slate-600' }
+  }
+  const statuses: Record<string, { label: string; className: string }> = {
+    PENDING: { label: 'Pending', className: 'bg-slate-100 text-slate-600' },
+    PROCESSING: { label: 'Processing', className: 'bg-purple-100 text-purple-700' },
+    PROOFING: { label: 'Needs Review', className: 'bg-amber-100 text-amber-800' },
+    APPROVED: { label: 'Approved', className: 'bg-emerald-100 text-emerald-700' },
+    PRINTING: { label: 'Printing', className: 'bg-orange-100 text-orange-700' },
+    COMPLETED: { label: 'Completed', className: 'bg-emerald-100 text-emerald-700' },
+    CANCELLED: { label: 'Cancelled', className: 'bg-rose-100 text-rose-700' },
+    FAILED: { label: 'Failed', className: 'bg-rose-100 text-rose-700' },
+  }
+  return statuses[order.status] ?? { label: order.status, className: 'bg-slate-100 text-slate-600' }
+}
+
+type Priority = {
+  order: AdminOrder
+  label: string
+  description: string
+  rank: number
+  className: string
+}
+
+function getPriority(order: AdminOrder, today: Date, soon: Date): Priority | null {
+  if (TERMINAL_STATUSES.has(order.status)) return null
+  const due = order.deadline ? dateAtLocalMidnight(order.deadline) : null
+  const common = { order }
+  if (due && due < today) {
+    const daysLate = Math.ceil((today.getTime() - due.getTime()) / 86_400_000)
+    return { ...common, label: 'Overdue', description: `Due ${formatDate(order.deadline)} · ${daysLate} ${daysLate === 1 ? 'day' : 'days'} late`, rank: 0, className: 'bg-rose-100 text-rose-700' }
+  }
+  if (!order.assigned_operator__username) {
+    return { ...common, label: 'Unassigned', description: 'No operator assigned yet, so work cannot start', rank: 1, className: 'bg-amber-100 text-amber-800' }
+  }
+  if ((order.manual_review_count ?? 0) > 0) {
+    const count = order.manual_review_count ?? 0
+    return { ...common, label: 'Needs Review', description: `${count} ${count === 1 ? 'photo' : 'photos'} waiting in Manual Review`, rank: 2, className: 'bg-amber-100 text-amber-800' }
+  }
+  if (due && due <= soon) {
+    const noLayout = order.status === 'PENDING' && order.has_layout === false
+    return { ...common, label: 'Due Soon', description: `Due ${formatDate(order.deadline)}${noLayout ? ' · no layout yet' : ''}`, rank: 3, className: 'bg-amber-100 text-amber-800' }
+  }
+  if (order.status === 'PENDING' && order.has_layout === false) {
+    return { ...common, label: 'Awaiting Layout', description: 'A layout is needed before work can begin', rank: 4, className: 'bg-slate-100 text-slate-600' }
+  }
+  return null
+}
 
 function StatCard({
-  label, value, sub, delta, deltaPositive, icon: Icon, iconColor, iconBg,
+  label,
+  value,
+  note,
+  icon: Icon,
+  tone,
 }: {
   label: string
   value: string
-  sub?: string
-  delta?: string
-  deltaPositive?: boolean
-  icon: React.ElementType
-  iconColor: string
-  iconBg: string
+  note: string
+  icon: typeof LayoutGrid
+  tone: 'purple' | 'rose' | 'amber' | 'green'
 }) {
+  const tones = {
+    purple: 'bg-purple-100 text-purple-700',
+    rose: 'bg-rose-100 text-rose-700',
+    amber: 'bg-amber-100 text-amber-800',
+    green: 'bg-emerald-100 text-emerald-700',
+  }
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col gap-3">
-      <div className="flex items-start justify-between">
-        <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center', iconBg)}>
-          <Icon size={18} className={iconColor} />
-        </div>
-        {delta && (
-          <span className={cn(
-            'flex items-center gap-0.5 text-[12px] font-semibold px-2 py-0.5 rounded-full',
-            deltaPositive ? 'text-emerald-700 bg-emerald-50' : 'text-red-600 bg-red-50',
-          )}>
-            {deltaPositive ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-            {delta}
-          </span>
-        )}
+    <section className="flex min-h-[118px] items-center gap-4 rounded-xl border border-purple-200 bg-white p-4 shadow-sm">
+      <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl', tones[tone])}>
+        <Icon size={19} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-500">{label}</p>
+        <p className="mt-1 text-2xl font-bold leading-none text-slate-900">{value}</p>
+        <p className="mt-1 text-xs text-slate-500">{note}</p>
       </div>
-      <div>
-        <div className="text-[28px] font-bold text-gray-900 leading-none tracking-tight">{value}</div>
-        {sub && <div className="text-[12px] text-gray-400 mt-1 font-medium">{sub}</div>}
-        <div className="text-[12px] text-gray-500 mt-1">{label}</div>
-      </div>
-    </div>
+    </section>
   )
 }
-
-// ── Custom chart tooltip ───────────────────────────────────────────────────────
-
-function ChartTooltip({
-  active, payload, label,
-}: {
-  active?: boolean
-  payload?: { name: string; value: number; color: string }[]
-  label?: string
-}) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="bg-white border border-gray-100 rounded-xl shadow-lg px-3 py-2.5 text-[12px]">
-      <div className="font-semibold text-gray-700 mb-1.5">{label}</div>
-      {payload.map((p) => (
-        <div key={p.name} className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
-          <span className="text-gray-500">{p.name}:</span>
-          <span className="font-semibold text-gray-800">{p.value.toLocaleString()}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// ── Status config ──────────────────────────────────────────────────────────────
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ElementType }> = {
-  PROCESSING:    { label: 'In Production', color: 'text-blue-700',    bg: 'bg-blue-50 border-blue-200',       icon: Activity      },
-  PRINTING:      { label: 'Printing',      color: 'text-blue-700',    bg: 'bg-blue-50 border-blue-200',       icon: Activity      },
-  PROOFING:      { label: 'Proofing',      color: 'text-amber-700',   bg: 'bg-amber-50 border-amber-200',     icon: Clock         },
-  APPROVED:      { label: 'Approved',      color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: CheckCircle2  },
-  COMPLETED:     { label: 'Completed',     color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: CheckCircle2  },
-  PENDING:       { label: 'Pending',       color: 'text-gray-600',    bg: 'bg-gray-100 border-gray-200',      icon: AlertTriangle },
-  DRAFT:         { label: 'Draft',         color: 'text-gray-600',    bg: 'bg-gray-100 border-gray-200',      icon: AlertTriangle },
-  CANCELLED:     { label: 'Cancelled',     color: 'text-red-600',     bg: 'bg-red-50 border-red-200',         icon: AlertTriangle },
-}
-
-const PIE_COLORS: Record<string, string> = {
-  PENDING:    '#94A3B8',
-  PROCESSING: '#a855f7',
-  PRINTING:   '#6366F1',
-  PROOFING:   '#F59E0B',
-  APPROVED:   '#34D399',
-  COMPLETED:  '#10B981',
-  CANCELLED:  '#F87171',
-}
-
-// ── Main dashboard ─────────────────────────────────────────────────────────────
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
   const { data: overview } = useAnalyticsOverview()
-  const { data: monthlyRaw } = useOrdersPerMonth()
-  const { data: reviewData } = useManualReviewRate()
-  const { orders } = useAdminOrders()
+  const { orders, loading, error } = useAdminOrders()
+  const [activePage, setActivePage] = useState(1)
 
-  // Build monthly chart data from real API
-  const monthlyData = monthlyRaw.map((d) => ({
-    month: d.month,
-    orders: d.count,
-  }))
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const dueSoon = new Date(today)
+  dueSoon.setDate(dueSoon.getDate() + 7)
 
-  // Build pie data from real orders
-  const statusCounts = orders.reduce<Record<string, number>>((acc, o) => {
-    acc[o.status] = (acc[o.status] ?? 0) + 1
-    return acc
+  const activeOrders = useMemo(
+    () => orders.filter((order) => !TERMINAL_STATUSES.has(order.status)),
+    [orders],
+  )
+  const overdueCount = activeOrders.filter(
+    (order) => order.deadline && dateAtLocalMidnight(order.deadline) < today,
+  ).length
+  const reviewOrders = orders.filter((order) => (order.manual_review_count ?? 0) > 0)
+  const reviewPhotoCount = reviewOrders.reduce((sum, order) => sum + (order.manual_review_count ?? 0), 0)
+  const priorities = orders
+    .map((order) => getPriority(order, today, dueSoon))
+    .filter((priority): priority is Priority => priority !== null)
+    .sort((a, b) => a.rank - b.rank || (a.order.deadline || '').localeCompare(b.order.deadline || ''))
+    .slice(0, 5)
+
+  const statusCounts = orders.reduce<Record<string, number>>((counts, order) => {
+    const key = order.status === 'PENDING' && order.has_layout === false ? 'AWAITING_LAYOUT' : order.status
+    counts[key] = (counts[key] ?? 0) + 1
+    return counts
   }, {})
-  const pieData = Object.entries(statusCounts)
-    .filter(([, v]) => v > 0)
-    .map(([name, value]) => ({
-      name,
-      value,
-      color: PIE_COLORS[name] ?? '#94A3B8',
-    }))
-  const pieTotal = pieData.reduce((s, d) => s + d.value, 0) || orders.length
-
-  // Recent orders — last 5
-  const recentOrders = orders.slice(0, 5)
+  const statusRows = [
+    { key: 'AWAITING_LAYOUT', label: 'Awaiting Layout', className: 'bg-slate-400' },
+    { key: 'PROOFING', label: 'Proofing', className: 'bg-amber-500' },
+    { key: 'APPROVED', label: 'Approved', className: 'bg-emerald-500' },
+    { key: 'PRINTING', label: 'Printing', className: 'bg-purple-500' },
+    { key: 'COMPLETED', label: 'Completed', className: 'bg-emerald-600' },
+    { key: 'CANCELLED', label: 'Cancelled', className: 'bg-rose-400' },
+  ]
+  const maxStatusCount = Math.max(1, ...statusRows.map((row) => statusCounts[row.key] ?? 0))
+  const pageCount = Math.max(1, Math.ceil(activeOrders.length / PAGE_SIZE))
+  const visibleOrders = activeOrders.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE)
 
   return (
-    <div className="space-y-5">
-
-      {/* Page header */}
-      <div className="flex items-center justify-between mb-1">
+    <div className="space-y-5 text-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-bold text-gray-900 leading-none tracking-tight">Operations Dashboard</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Operations Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-500">Operational priorities and active order progress.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate('/admin/orders')}
-            className="flex items-center gap-1.5 text-[13px] font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-xl transition-all shadow-sm shadow-blue-200"
-          >
-            <Download size={13} />
-            View All Orders
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/admin/orders')}
+          className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-purple-700"
+        >
+          View All Orders
+        </button>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Active Orders" value={String(activeOrders.length)} note="currently in progress" icon={LayoutGrid} tone="purple" />
+        <StatCard label="Overdue Orders" value={String(overdueCount)} note="past their deadline" icon={CalendarClock} tone="rose" />
+        <StatCard label="Photos in Manual Review" value={reviewPhotoCount.toLocaleString()} note={`in ${reviewOrders.length} ${reviewOrders.length === 1 ? 'order' : 'orders'}`} icon={AlertTriangle} tone="amber" />
         <StatCard
-          label="Active Orders"
-          value={overview?.pending_orders != null ? String(overview.pending_orders) : '—'}
-          sub="currently pending"
-          icon={ShoppingBag}
-          iconColor="text-blue-600"
-          iconBg="bg-blue-50"
-        />
-        <StatCard
-          label="IDs Produced"
-          value={overview?.total_ids != null ? overview.total_ids.toLocaleString() : '—'}
-          sub="total across all orders"
-          icon={CheckCircle2}
-          iconColor="text-emerald-600"
-          iconBg="bg-emerald-50"
-        />
-        <StatCard
-          label="Manual Review Rate"
-          value={reviewData?.rate != null ? `${reviewData.rate}%` : '—'}
-          sub={reviewData ? `${reviewData.manual_review_count} of ${reviewData.total_subjects} flagged` : 'loading...'}
-          icon={AlertTriangle}
-          iconColor="text-amber-600"
-          iconBg="bg-amber-50"
-        />
-        <StatCard
-          label="Avg Turnaround Time"
-          value={overview?.avg_turnaround_days != null ? `${overview.avg_turnaround_days}d` : '—'}
-          sub="SLA: 7d standard"
-          icon={Clock}
-          iconColor="text-purple-600"
-          iconBg="bg-purple-50"
+          label="Avg Turnaround"
+          value={overview?.avg_turnaround_days != null ? overview.avg_turnaround_days.toFixed(1) : '—'}
+          note="days · SLA 7 days"
+          icon={Clock3}
+          tone="green"
         />
       </div>
 
-      {/* Charts row */}
-      <div className="grid gap-4" style={{ gridTemplateColumns: '1fr 340px' }}>
-
-        {/* Monthly Trend */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <div className="flex items-start justify-between mb-5">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.85fr)]">
+        <section className="overflow-hidden rounded-xl border border-purple-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-purple-100 px-4 py-3">
             <div>
-              <h2 className="text-[14px] font-semibold text-gray-900">Monthly Orders Trend</h2>
+              <h2 className="font-semibold text-slate-900">Priority Orders</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Orders that need an Admin’s attention first.</p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] font-medium">
-              <span className="flex items-center gap-1.5 text-gray-500">
-                <span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />
-                Orders
-              </span>
-            </div>
+            <CircleAlert size={17} className="text-purple-600" aria-hidden="true" />
           </div>
-          {monthlyData.length === 0 ? (
-            <div className="flex items-center justify-center h-[220px] text-[13px] text-gray-400">
-              No monthly data yet
-            </div>
+          {priorities.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-500">No priority orders right now.</p>
           ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <ComposedChart data={monthlyData} margin={{ top: 4, right: 4, bottom: 0, left: -10 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11, fill: '#9CA3AF' }}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11, fill: '#9CA3AF' }}
-                  tickFormatter={(v) => (v >= 1000 ? `${v / 1000}k` : String(v))}
-                />
-                <Tooltip content={<ChartTooltip />} />
-                <Bar dataKey="orders" name="Orders" fill="#a855f7" radius={[4, 4, 0, 0]} maxBarSize={48} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Order Status Donut */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <div className="mb-4">
-            <h2 className="text-[14px] font-semibold text-gray-900">Order Status Distribution</h2>
-          </div>
-          {pieData.length === 0 ? (
-            <div className="flex items-center justify-center h-[220px] text-[13px] text-gray-400">
-              No orders yet
-            </div>
-          ) : (
-            <div className="flex flex-col items-center">
-              <div className="relative">
-                <PieChart width={180} height={180}>
-                  <Pie
-                    data={pieData}
-                    cx={90}
-                    cy={90}
-                    innerRadius={52}
-                    outerRadius={82}
-                    dataKey="value"
-                    strokeWidth={2}
-                    stroke="#f5f3ff"
-                  >
-                    {pieData.map((entry, i) => (
-                      <Cell key={i} fill={entry.color} />
-                    ))}
-                  </Pie>
-                </PieChart>
-                {/* Center label */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <div className="text-[22px] font-bold text-gray-900 leading-none">{pieTotal.toLocaleString()}</div>
-                  <div className="text-[11px] text-gray-400 mt-0.5">Total Orders</div>
-                </div>
-              </div>
-              {/* Legend */}
-              <div className="w-full space-y-2 mt-2">
-                {pieData.map((d) => (
-                  <div key={d.name} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
-                      <span className="text-[12px] text-gray-600">{d.name}</span>
+            <div className="divide-y divide-purple-50">
+              {priorities.map(({ order, label, description, className }) => {
+                const status = statusPresentation(order)
+                return (
+                  <div key={order.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <span className={cn('rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide', className)}>{label}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        <span className="text-purple-700">#{order.id}</span> · {order.institution__name || order.school_name}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">{description}</p>
                     </div>
-                    <span className="text-[12px] font-semibold text-gray-800">{d.value.toLocaleString()}</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={cn('rounded-full px-2 py-1 text-[10px] font-bold uppercase', status.className)}>{status.label}</span>
+                      <span className="hidden items-center gap-1 text-xs text-slate-500 sm:flex">
+                        <UserRound size={12} />{order.assigned_operator__username || 'Unassigned'}
+                      </span>
+                      <button type="button" onClick={() => navigate('/admin/orders')} className="rounded-md border border-purple-200 px-2.5 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-50">View Order</button>
+                    </div>
                   </div>
-                ))}
-              </div>
+                )
+              })}
             </div>
           )}
-        </div>
-      </div>
+        </section>
 
-      {/* Bottom row: Recent Orders + Quick Stats */}
-      <div className="grid gap-4 pb-2" style={{ gridTemplateColumns: '1fr 300px' }}>
-
-        {/* Recent Orders */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-            <h2 className="text-[14px] font-semibold text-gray-900">Recent Orders</h2>
-            <button
-              onClick={() => navigate('/admin/orders')}
-              className="flex items-center gap-1 text-[12px] font-medium text-blue-600 hover:text-blue-700 transition-colors"
-            >
-              View All Orders <ArrowUpRight size={13} />
-            </button>
+        <section className="rounded-xl border border-purple-200 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="font-semibold text-slate-900">Orders by Status</h2>
+              <p className="mt-0.5 text-xs text-slate-500">All {orders.length} orders right now</p>
+            </div>
+            <Building2 size={17} className="text-purple-600" aria-hidden="true" />
           </div>
-
-          {/* Column headers */}
-          <div
-            className="grid gap-3 px-5 py-2.5 bg-gray-50 border-b border-gray-100"
-            style={{ gridTemplateColumns: '110px 1fr 130px 120px 90px' }}
-          >
-            {['Client', 'School / Batch', 'Operator', 'Status', 'Created'].map((h) => (
-              <div key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{h}</div>
-            ))}
-          </div>
-
-          {/* Rows */}
-          <div className="divide-y divide-gray-50">
-            {recentOrders.length === 0 ? (
-              <div className="px-5 py-8 text-[13px] text-gray-400 text-center">No orders found.</div>
-            ) : recentOrders.map((order) => {
-              const cfg = STATUS_CONFIG[order.status] ?? STATUS_CONFIG['PENDING']
-              const StatusIcon = cfg.icon
+          <div className="mt-4 space-y-3">
+            {statusRows.map((row) => {
+              const count = statusCounts[row.key] ?? 0
               return (
-                <div
-                  key={order.id}
-                  className="grid gap-3 px-5 py-3.5 items-center hover:bg-gray-50/70 transition-colors"
-                  style={{ gridTemplateColumns: '110px 1fr 130px 120px 90px' }}
-                >
-                  <div className="text-[12px] font-medium text-gray-800 truncate">{order.institution__name}</div>
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-gray-800 truncate">{order.school_name}</div>
-                    <div className="text-[11px] text-gray-400 truncate">{order.batch_name}</div>
+                <div key={row.key}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="text-slate-600">{row.label}</span>
+                    <span className="font-semibold tabular-nums text-slate-800">{count}</span>
                   </div>
-                  <div className="text-[12px] text-gray-500 truncate">
-                    {order.assigned_operator__username ?? (
-                      <span className="text-gray-300 italic">Unassigned</span>
-                    )}
-                  </div>
-                  <div>
-                    <span className={cn(
-                      'flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border w-fit',
-                      cfg.color, cfg.bg,
-                    )}>
-                      <StatusIcon size={9} />
-                      {cfg.label}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-gray-400">
-                    {new Date(order.created_at).toLocaleDateString()}
+                  <div className="h-1.5 overflow-hidden rounded-full bg-purple-50">
+                    <div className={cn('h-full rounded-full transition-all', row.className)} style={{ width: `${(count / maxStatusCount) * 100}%` }} />
                   </div>
                 </div>
               )
             })}
           </div>
-        </div>
-
-        {/* System Health panel */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100">
-            <h2 className="text-[14px] font-semibold text-gray-900">System Overview</h2>
-          </div>
-          <div className="px-5 py-4 space-y-4">
-            {[
-              { label: 'Total Orders',         value: overview?.total_orders,         color: 'text-gray-800' },
-              { label: 'Pending Orders',        value: overview?.pending_orders,       color: 'text-orange-600' },
-              { label: 'Total IDs Produced',    value: overview?.total_ids,            color: 'text-emerald-600' },
-              { label: 'Active Clients',        value: overview?.active_institutions, color: 'text-blue-600' },
-              { label: 'Active Operators',      value: overview?.active_operators,     color: 'text-indigo-600' },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between">
-                <span className="text-[13px] text-gray-500">{item.label}</span>
-                <span className={cn('text-[14px] font-bold tabular-nums', item.color)}>
-                  {item.value != null ? item.value.toLocaleString() : '—'}
-                </span>
-              </div>
-            ))}
-
-            {/* Manual review bar */}
-            {reviewData && (
-              <div className="pt-2 border-t border-gray-100">
-                <div className="flex justify-between mb-1.5">
-                  <span className="text-[12px] text-gray-500">Manual Review Rate</span>
-                  <span className="text-[12px] font-semibold text-amber-600">{reviewData.rate}%</span>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-1.5">
-                  <div
-                    className="bg-amber-400 h-1.5 rounded-full transition-all"
-                    style={{ width: `${Math.min(reviewData.rate, 100)}%` }}
-                  />
-                </div>
-                <div className="flex justify-between text-[11px] text-gray-400 mt-1">
-                  <span>{reviewData.manual_review_count} flagged</span>
-                  <span>{reviewData.total_subjects} total subjects</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Footer status */}
-          <div className="px-5 py-3 border-t border-gray-100 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[11px] font-medium text-emerald-600">System Operational</span>
-          </div>
-        </div>
+        </section>
       </div>
+
+      <section className="overflow-hidden rounded-xl border border-purple-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-100 px-4 py-3">
+          <div>
+            <h2 className="font-semibold text-slate-900">Active Orders</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Orders still moving through production and delivery.</p>
+          </div>
+          <button type="button" onClick={() => navigate('/admin/orders')} className="text-xs font-semibold text-purple-700 hover:text-purple-900">View all orders <ArrowRight size={13} className="ml-1 inline" /></button>
+        </div>
+        {error ? (
+          <div role="alert" className="px-4 py-8 text-center text-sm text-rose-700">{error}</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] border-collapse text-left">
+              <thead className="bg-purple-50 text-[10px] font-bold uppercase tracking-wider text-purple-800">
+                <tr>
+                  {['Order', 'Client and Batch', 'Operator', 'Status', 'Progress', 'Deadline', 'Action'].map((label) => <th key={label} className="px-3 py-2.5">{label}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-purple-50">
+                {loading && orders.length === 0 ? (
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">Loading orders…</td></tr>
+                ) : visibleOrders.length === 0 ? (
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">No active orders.</td></tr>
+                ) : visibleOrders.map((order) => {
+                  const status = statusPresentation(order)
+                  const total = Math.max(order.student_count, 0)
+                  const processed = order.processed_count ?? 0
+                  const progress = total ? Math.min(100, Math.round((processed / total) * 100)) : 0
+                  const overdue = order.deadline && dateAtLocalMidnight(order.deadline) < today
+                  return (
+                    <tr key={order.id} className="hover:bg-purple-50/40">
+                      <td className="whitespace-nowrap px-3 py-3 text-xs font-bold text-purple-700">#{order.id}</td>
+                      <td className="max-w-[220px] px-3 py-3">
+                        <p className="truncate text-sm font-semibold text-slate-800">{order.institution__name || order.school_name}</p>
+                        <p className="truncate text-xs text-slate-500">{order.batch_name}</p>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-slate-600">{order.assigned_operator__username || <span className="italic text-slate-400">Unassigned</span>}</td>
+                      <td className="px-3 py-3"><span className={cn('whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-bold uppercase', status.className)}>{status.label}</span></td>
+                      <td className="min-w-[150px] px-3 py-3">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-purple-100"><div className="h-full rounded-full bg-purple-600" style={{ width: `${progress}%` }} /></div>
+                        <p className="mt-1 text-xs text-slate-500">{processed.toLocaleString()} / {total.toLocaleString()} processed</p>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                        {formatDate(order.deadline)} {overdue && <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-700">Overdue</span>}
+                      </td>
+                      <td className="px-3 py-3"><button type="button" onClick={() => navigate('/admin/orders')} className="rounded-md border border-purple-200 px-2.5 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-50">View</button></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-purple-100 px-4 py-3 text-xs text-slate-500">
+          <span>Showing {activeOrders.length ? (activePage - 1) * PAGE_SIZE + 1 : 0}–{Math.min(activePage * PAGE_SIZE, activeOrders.length)} of {activeOrders.length} active orders</span>
+          <div className="flex items-center gap-1.5">
+            <button type="button" aria-label="Previous page" disabled={activePage <= 1} onClick={() => setActivePage((page) => Math.max(1, page - 1))} className="rounded-md border border-slate-200 px-2.5 py-1.5 disabled:cursor-not-allowed disabled:opacity-40"><ArrowLeft size={13} /></button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => (
+              <button key={page} type="button" aria-current={activePage === page ? 'page' : undefined} onClick={() => setActivePage(page)} className={cn('min-w-8 rounded-md border px-2.5 py-1.5 font-semibold', activePage === page ? 'border-purple-600 bg-purple-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-purple-50')}>{page}</button>
+            ))}
+            <button type="button" aria-label="Next page" disabled={activePage >= pageCount} onClick={() => setActivePage((page) => Math.min(pageCount, page + 1))} className="rounded-md border border-slate-200 px-2.5 py-1.5 disabled:cursor-not-allowed disabled:opacity-40"><ArrowRight size={13} /></button>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

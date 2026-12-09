@@ -36,6 +36,17 @@ interface Institution {
   suspended_reason: string
 }
 
+export interface InstitutionDetail extends Institution {
+  client_admin: {
+    id: number
+    username: string
+    email: string
+    is_active: boolean
+    date_joined: string
+    last_login: string | null
+  }
+}
+
 interface CreateInstitutionPayload {
   name: string 
   email: string
@@ -49,7 +60,12 @@ interface CreateInstitutionPayload {
 }
 
 interface UpdateInstitutionPayload {
-  status: InstitutionStatus
+  status?: InstitutionStatus
+  name?: string
+  address?: string
+  contact_person?: string
+  contact_email?: string
+  contact_phone?: string
   suspended_reason?: string
   deactivated_reason?: string
   confirm_deletion?: boolean
@@ -94,6 +110,29 @@ export const useInstitutions = () => {
         error,
         refetch: fetchInstitutions
     }
+}
+
+export const useInstitutionDetail = (id: number) => {
+    const [institution, setInstitution] = useState<InstitutionDetail | null>(null)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+
+    const fetchInstitution = useCallback(async () => {
+        if (!id) return
+        setLoading(true)
+        setError(null)
+        try {
+            const response = await api.get(`/admin/institutions/${id}/`)
+            setInstitution({ ...response.data.institution, client_admin: response.data.client_admin })
+        } catch (err: any) {
+            setError(err.response?.data?.error || 'Failed to fetch client details')
+        } finally {
+            setLoading(false)
+        }
+    }, [id])
+
+    useEffect(() => { fetchInstitution() }, [fetchInstitution])
+    return { institution, loading, error, refetch: fetchInstitution }
 }
 
 export const useCreateInstitution = () => {

@@ -53,7 +53,7 @@ export interface UpdateOperatorData {
 
 export interface ResetPasswordResponse {
   message: string;
-  temp_password: string;
+  sent_to: string;
 }
 
 // ─── Hook 1: useOperators ────────────────────────────────────────────────────
@@ -231,20 +231,20 @@ export function useResetPassword() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const resetPassword = async (id: number): Promise<ResetPasswordResponse | null> => {
     setLoading(true);
     setError(null);
     setSuccess(false);
-    setTempPassword(null);
+    setSentTo(null);
 
     try {
       const res = await api.patch<ResetPasswordResponse>(
         `/admin/operators/${id}/reset-password/`
       );
       setSuccess(true);
-      setTempPassword(res.data.temp_password);
+      setSentTo(res.data.sent_to);
       return res.data;
     } catch (err: any) {
       const message = err.response?.data?.error;
@@ -258,7 +258,7 @@ export function useResetPassword() {
   const reset = () => {
     setError(null);
     setSuccess(false);
-    setTempPassword(null);
+    setSentTo(null);
   };
 
   return {
@@ -266,7 +266,7 @@ export function useResetPassword() {
     loading,
     error,
     success,
-    tempPassword,
+    sentTo,
     reset,
   };
 }

@@ -4,15 +4,19 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.core.mail import send_mail
 from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
 from api.models.account_invite import AccountInvite
 from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
-from django.utils.crypto import get_random_string
-from django.db.models import Count, Q
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from django.db.models import Count, Exists, OuterRef, Q
 from api.models.user_profile import UserProfile
 from api.models.orders import Order
 from api.models.subjects import Subject
+from api.models.processing_attempt import ProcessingAttempt
+from api.models.id_layout import IDLayout
 from api.models.admin_audit_log import AdminAuditLog 
 from api.utils.emails import send_transactional_email
 from api.utils.date_ranges import apply_period_bounds, get_period_bounds
@@ -213,20 +217,43 @@ def reset_password(request, id):
             'error': 'Operator not found'
         }, status = 404)
         
-    new_password = get_random_string(
-        length = 12,
-        allowed_chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%'
+    user = profile.user
+    if not user.email:
+        return Response({'error': 'This operator does not have an email address.'}, status=400)
+    if not user.has_usable_password():
+        return Response(
+            {'error': 'This operator has not set a password yet. Resend the activation invitation.'},
+            status=400,
+        )
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_link = f'{settings.FRONTEND_BASE_URL.rstrip("/")}/reset-password/{uid}/{token}'
+
+    try:
+        send_transactional_email(
+            subject='Reset your QueueBits password',
+            message=(
+                f'An administrator requested a password reset for your QueueBits account.\n\n'
+                f'Use this link to set a new password:\n\n{reset_link}\n\n'
+                'This link expires in one hour. If you did not expect this email, contact your administrator.'
+            ),
+            recipient_list=[user.email],
+        )
+    except Exception:
+        return Response({'error': 'Could not send the password reset email. Please try again.'}, status=502)
+
+    AdminAuditLog.objects.create(
+        admin_user=request.user,
+        action='RESET_OPERATOR_PASSWORD',
+        target_model='UserProfile',
+        target_id=profile.id,
+        details={'operator': user.username, 'email': user.email},
     )
-    
-    profile.user.set_password(new_password)
-    profile.user.save()
-    
-    profile.last_password_reset = timezone.now()
-    profile.save()
-    
+
     return Response({
-        'message': 'Password reset successfully.',
-        'temp_password': new_password
+        'message': 'Password reset link sent.',
+        'sent_to': user.email,
     }) 
            
 @api_view(['DELETE'])
@@ -267,6 +294,32 @@ def get_all_orders(request):
         processed_count=Count(
             'subjects',
             filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED),
+            distinct=True,
+        ),
+        manual_review_count=Count(
+            'subjects',
+            filter=(
+                Q(subjects__photo_status=Subject.PhotoStatus.MANUAL_REVIEW)
+                & ~Q(subjects__fail_reason='no_layout')
+            ),
+            distinct=True,
+        ),
+        unlinked_review_count=Count(
+            'processing_attempts',
+            filter=Q(
+                processing_attempts__subject__isnull=True,
+                processing_attempts__outcome=ProcessingAttempt.Outcome.MANUAL_REVIEW,
+                processing_attempts__fail_reason__in=('no_qr', 'qr_not_found', 'error'),
+                processing_attempts__source_photo_url__gt='',
+            ),
+            distinct=True,
+        ),
+        has_layout=Exists(
+            IDLayout.objects.filter(
+                order_id=OuterRef('pk'),
+                side='FRONT',
+                background_image_url__isnull=False,
+            ).exclude(background_image_url='')
         ),
     ).values(
         'id',
@@ -276,6 +329,9 @@ def get_all_orders(request):
         'batch_name',
         'student_count',
         'processed_count',
+        'manual_review_count',
+        'unlinked_review_count',
+        'has_layout',
         'status',
         'deadline',
         'created_at',
@@ -289,13 +345,21 @@ def get_all_orders(request):
         orders = orders.filter(status=status_filter.upper())
     if institution_id:
         orders = orders.filter(institution_id=institution_id)
-    orders = apply_period_bounds(orders, 'created_at', start, end)
+    # The Admin Orders filters are labeled as a deadline range, so filter the
+    # Order.deadline column rather than creation time.
+    orders = apply_period_bounds(orders, 'deadline', start, end)
     
     orders = orders.order_by('-created_at')
     
-    return Response({
-        'orders': list(orders)
-    })
+    order_list = list(orders)
+    for order in order_list:
+        order['manual_review_count'] = (
+            (order.get('manual_review_count') or 0)
+            + (order.get('unlinked_review_count') or 0)
+        )
+        order.pop('unlinked_review_count', None)
+
+    return Response({'orders': order_list})
 
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])

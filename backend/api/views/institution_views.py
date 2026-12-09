@@ -15,6 +15,8 @@ from django.utils.crypto import get_random_string
 from rest_framework.parsers import MultiPartParser, FormParser
 from api.utils.emails import send_transactional_email 
 from django.db import transaction
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError
 from api.models.orders import Order
 from api.models.subjects import Subject
 import uuid
@@ -184,7 +186,7 @@ def institution_detail(request, id):
         return Response({'error': 'Admin access required'}, status=403)
     
     try:
-        institution = Institution.objects.get(id=id)
+        institution = Institution.objects.select_related('user').get(id=id)
         
         return Response({
             'institution': {
@@ -197,6 +199,14 @@ def institution_detail(request, id):
                 'logo_url': institution.logo_url,
                 'status': institution.status,
                 'created_at': institution.created_at,
+            },
+            'client_admin': {
+                'id': institution.user_id,
+                'username': institution.user.username,
+                'email': institution.user.email,
+                'is_active': institution.user.is_active,
+                'date_joined': institution.user.date_joined,
+                'last_login': institution.user.last_login,
             }
         }, status=200)
     
@@ -212,6 +222,47 @@ def update_institution(request, id):
 
     if not is_admin(request.user):
         return Response({'error': 'Admin access required'}, status=403)
+    if 'status' not in request.data:
+        allowed_fields = {'name', 'address', 'contact_person', 'contact_email', 'contact_phone'}
+        submitted_fields = allowed_fields.intersection(request.data.keys())
+        if not submitted_fields:
+            return Response({'error': 'Provide client details to update.'}, status=400)
+
+        try:
+            with transaction.atomic():
+                institution = Institution.objects.select_related('user').select_for_update().get(pk=id)
+                if 'name' in submitted_fields:
+                    name = str(request.data.get('name', '')).strip()
+                    if not name:
+                        return Response({'error': 'Client name is required.'}, status=400)
+                    if Institution.objects.exclude(pk=id).filter(name__iexact=name).exists():
+                        return Response({'error': 'Client name already exists.'}, status=400)
+                    institution.name = name
+                if 'address' in submitted_fields:
+                    institution.address = str(request.data.get('address', '')).strip()
+                if 'contact_person' in submitted_fields:
+                    contact_person = str(request.data.get('contact_person', '')).strip()
+                    if not contact_person:
+                        return Response({'error': 'Contact person is required.'}, status=400)
+                    institution.contact_person = contact_person
+                if 'contact_phone' in submitted_fields:
+                    institution.contact_phone = str(request.data.get('contact_phone', '')).strip()
+                if 'contact_email' in submitted_fields:
+                    contact_email = str(request.data.get('contact_email', '')).strip()
+                    try:
+                        validate_email(contact_email)
+                    except ValidationError:
+                        return Response({'error': 'Enter a valid client admin email.'}, status=400)
+                    if User.objects.exclude(pk=institution.user_id).filter(email__iexact=contact_email).exists():
+                        return Response({'error': 'Email is already used by another account.'}, status=400)
+                    institution.contact_email = contact_email
+                    institution.user.email = contact_email
+                    institution.user.save(update_fields=['email'])
+                institution.save()
+                return Response({'message': 'Client details updated successfully.'}, status=200)
+        except Institution.DoesNotExist:
+            return Response({'error': 'Client not found.'}, status=404)
+
     new_status = request.data.get('status')
     if new_status not in Institution.Status.values:
         return Response({'error': 'Invalid institution status'}, status=400)

@@ -30,28 +30,28 @@ function OrderGridCard({ order, selected, onToggle, onAssign, onOverride, onView
 
   return (
     <article className={cn('overflow-visible rounded-lg border bg-white shadow-sm transition-shadow hover:shadow-md', selected ? 'border-violet-400 ring-2 ring-violet-100' : 'border-slate-200')}>
-      <div className="flex h-8 items-center justify-between gap-2 rounded-t-lg bg-violet-100 px-2.5">
-        <div className="flex min-w-0 items-center gap-1.5"><input aria-label={`Select order ${order.id}`} type="checkbox" checked={selected} onChange={onToggle} className="h-3 w-3 accent-violet-600" /><button onClick={() => onView(order)} className="text-[10px] font-bold text-violet-800 hover:underline">#{order.id}</button></div>
-        <AdminOrderStatusBadge status={order.status} compact />
+      <div className="flex h-10 items-center justify-between gap-2 rounded-t-lg bg-violet-100 px-3">
+        <div className="flex min-w-0 items-center gap-2"><input aria-label={`Select order ${order.id}`} type="checkbox" checked={selected} onChange={onToggle} className="h-3.5 w-3.5 accent-violet-600" /><button onClick={() => onView(order)} className="text-xs font-bold text-violet-800 hover:underline">#{order.id}</button></div>
+        <AdminOrderStatusBadge status={order.status} manualReviewCount={order.manual_review_count} hasLayout={order.has_layout} compact />
       </div>
-      <div className="p-2.5">
-        <div className="min-h-[36px]">
-          <p className="truncate text-[11px] font-bold leading-4 text-slate-800" title={order.institution__name}>{order.institution__name || 'Client'}</p>
-          <p className="line-clamp-2 text-[9px] leading-3 text-slate-500" title={`${order.batch_name}${order.school_name ? ` · ${order.school_name}` : ''}`}>{order.batch_name}{order.school_name ? ` · ${order.school_name}` : ''}</p>
+      <div className="p-3">
+        <div className="min-h-[42px]">
+          <p className="truncate text-sm font-bold leading-5 text-slate-800" title={order.institution__name}>{order.institution__name || 'Client'}</p>
+          <p className="line-clamp-2 text-xs leading-4 text-slate-500" title={`${order.batch_name}${order.school_name ? ` · ${order.school_name}` : ''}`}>{order.batch_name}{order.school_name ? ` · ${order.school_name}` : ''}</p>
         </div>
 
-        <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
-          <div className="min-w-0"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Operator</p><p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[9px] font-medium text-slate-700"><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[8px] font-bold text-violet-700">{order.assigned_operator__username?.slice(0, 1).toUpperCase() ?? '—'}</span>{order.assigned_operator__username ?? 'Unassigned'}</p></div>
-          <div className="min-w-0"><p className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Deadline</p><p className={cn('mt-0.5 truncate text-[9px] font-semibold', isOverdue ? 'text-red-600' : 'text-slate-700')}>{deadlineLabel}</p>{(isOverdue || isDueSoon) && <span className={cn('text-[7px] font-bold uppercase', isOverdue ? 'text-red-600' : 'text-amber-600')}>{isOverdue ? 'Overdue' : 'Due soon'}</span>}</div>
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+          <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Operator</p><p className="mt-1 flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-slate-700"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-700">{order.assigned_operator__username?.slice(0, 1).toUpperCase() ?? '—'}</span>{order.assigned_operator__username ?? 'Unassigned'}</p></div>
+          <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Deadline</p><p className={cn('mt-1 truncate text-xs font-semibold', isOverdue ? 'text-red-600' : 'text-slate-700')}>{deadlineLabel}</p>{(isOverdue || isDueSoon) && <span className={cn('text-[9px] font-bold uppercase', isOverdue ? 'text-red-600' : 'text-amber-600')}>{isOverdue ? 'Overdue' : 'Due soon'}</span>}</div>
         </div>
 
-        <div className="mt-2 border-t border-slate-100 pt-2">
-          <div className="mb-1 flex items-center justify-between"><span className="text-[8px] font-semibold uppercase tracking-wide text-slate-400">Progress</span><span className="text-[9px] font-bold text-violet-700">{progress}%</span></div>
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <div className="mb-1.5 flex items-center justify-between"><span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Progress</span><span className="text-xs font-bold text-violet-700">{progress}%</span></div>
           <div className="h-1.5 overflow-hidden rounded-full bg-violet-100" role="progressbar" aria-label={`${processed} of ${order.student_count} subjects processed`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${progress}%` }} /></div>
-          <p className="mt-1 truncate text-[8px] text-slate-500">{processed.toLocaleString()} of {order.student_count.toLocaleString()} subjects processed</p>
+          <p className="mt-1 truncate text-[10px] text-slate-500">{processed.toLocaleString()} of {order.student_count.toLocaleString()} subjects processed</p>
         </div>
 
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-3 flex items-center gap-2">
           <button onClick={() => onView(order)} className="h-7 flex-1 rounded-md bg-violet-600 px-2 text-[9px] font-bold text-white hover:bg-violet-700">View Order</button>
           <div className="relative">
             <button aria-label={`More actions for order ${order.id}`} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50"><MoreHorizontal size={13} /></button>

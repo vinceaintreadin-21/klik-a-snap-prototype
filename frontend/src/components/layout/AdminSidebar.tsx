@@ -53,11 +53,11 @@ export default function AdminSidebar(toggleProps: SidebarToggleProps) {
               className={cn(
                 'gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150',
                 active
-                  ? 'bg-blue-50 text-blue-700 font-medium'
+                  ? 'bg-purple-50 text-purple-700 font-medium'
                   : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50 font-normal'
               )}
               trailing={item.badge ? (
-                <span className="text-[10px] font-semibold bg-blue-100 text-blue-700 rounded-full px-1.5 py-0.5 leading-none">
+                <span className="text-[10px] font-semibold bg-purple-100 text-purple-700 rounded-full px-1.5 py-0.5 leading-none">
                   {item.badge}
                 </span>
               ) : null}
