@@ -8,6 +8,7 @@ import Register from './pages/Register';
 // Institution
 import InstitutionLayout from './components/layout/InstitutionLayout';
 import InstitutionDashboardPage from './pages/institution/InstitutionDashboardPage';
+import InstitutionPendingActionsPage from './pages/institution/InstitutionPendingActionsPage';
 import InstitutionOrdersPage from './pages/institution/InstitutionOrdersPage';
 import InstitutionCoordinatorsPage from './pages/institution/InstitutionCoordinatorsPage';
 import InstitutionProofingPage from './pages/institution/InstitutionProofingPage';
@@ -129,6 +130,7 @@ function ClientLayoutRouter() {
     <InstitutionLayout>
       <Routes>
         <Route path="dashboard" element={<InstitutionDashboardPage />} />
+        <Route path="pending-actions" element={<InstitutionPendingActionsPage />} />
         <Route path="orders" element={<InstitutionOrdersPage />} />
         <Route path="orders/new" element={<NewOrderPage />} />
         <Route path="coordinators" element={<InstitutionCoordinatorsPage />} />

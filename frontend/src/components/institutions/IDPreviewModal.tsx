@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-    X, CreditCard, QrCode, CheckCircle2, RotateCcw,
+    X, CreditCard, CheckCircle2, RotateCcw,
     AlertTriangle, ArrowLeft,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -12,11 +12,9 @@ interface IDPreviewStudent {
     id: number
     name: string
     student_id: string
-    department?: string
-    role?: string
     processed_photo?: string | null
-    initials: string
-    hue: number
+    processed_photo_back?: string | null
+    revisionReason?: string | null
 }
 
 interface IDPreviewModalProps {
@@ -39,12 +37,11 @@ export default function IDPreviewModal({
     onClose,
 }: IDPreviewModalProps) {
     const [mode, setMode] = useState<'preview' | 'revise'>('preview')
+    const [side, setSide] = useState<'front' | 'back'>('front')
     const [selectedReason, setSelectedReason] = useState('')
     const [note, setNote] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
-
-    const bgColor = `hsl(${student.hue}, 55%, 48%)`
 
     const handleApprove = async () => {
         if (loading || readOnly || !canApprove) return
@@ -65,11 +62,16 @@ export default function IDPreviewModal({
         setError(null)
         setLoading(true)
         try {
+            const revisionText = [selectedReason, note.trim()].filter(Boolean).join(': ')
+            if (revisionText.length > 1000) {
+                setError('Keep the reason and notes under 1,000 characters.')
+                setLoading(false)
+                return
+            }
             await api.post(`/students/${student.id}/request-revision/`, {
-                reason: selectedReason,
-                note,
+                reason: revisionText,
             })
-            onRevise(student.id, selectedReason, note)
+            onRevise(student.id, revisionText, '')
         } catch (err: any) {
             setError(err.response?.data?.error || 'Failed to request a revision.')
         } finally {
@@ -80,7 +82,7 @@ export default function IDPreviewModal({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
             <div className="absolute inset-0 bg-[rgba(15,23,42,0.4)] backdrop-blur-[2px]" onClick={onClose} />
-            <div className="relative bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.18)] w-[520px] overflow-hidden">
+            <div className="relative max-h-[92vh] w-[min(520px,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)]">
 
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-[#f1f5f9]">
@@ -113,54 +115,19 @@ export default function IDPreviewModal({
                 )}
 
                 {mode === 'preview' ? (
-                    <div className="px-6 py-5 flex flex-col gap-5">
-                        {/* ID card visual */}
-                        <div className="mx-auto w-[340px] rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.12)] border border-[#e2e8f0]">
-                            <div className="h-3" style={{ background: bgColor }} />
-                            <div className="bg-white px-5 py-4 flex items-start gap-4">
-                                {/* Photo */}
-                                <div className="w-[72px] h-[88px] rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-center shrink-0 overflow-hidden">
-                                    {student.processed_photo ? (
-                                        <img src={student.processed_photo} alt={student.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <div className="flex flex-col items-center gap-1">
-                                            <div className="w-10 h-10 rounded-full flex items-center justify-center text-[14px] font-bold text-white"
-                                                style={{ background: bgColor }}>
-                                                {student.initials}
-                                            </div>
-                                            <span className="text-[8px] text-[#c8cbd9] font-medium">PHOTO</span>
-                                        </div>
-                                    )}
-                                </div>
-                                {/* Info */}
-                                <div className="flex-1 min-w-0 pt-1">
-                                    <p className="text-[15px] font-bold text-[#0b1c30] leading-tight">{student.name}</p>
-                                    <p className="text-[11px] text-[#64748b] mt-0.5">{student.role ?? 'Student'}</p>
-                                    <div className="mt-3 space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-[10px] text-[#9ba3af] w-[64px]">ID Number</span>
-                                            <span className="text-[10px] font-semibold text-[#374151] font-mono">{student.student_id}</span>
-                                        </div>
-                                        {student.department && (
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[10px] text-[#9ba3af] w-[64px]">Department</span>
-                                                <span className="text-[10px] font-medium text-[#374151]">{student.department}</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="w-[44px] h-[44px] rounded-lg border border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-center shrink-0">
-                                    <QrCode size={24} className="text-[#c8cbd9]" />
-                                </div>
-                            </div>
-                            <div className="px-5 py-2 border-t border-[#f1f5f9] flex items-center justify-between">
-                                <div className="flex gap-px">
-                                    {Array.from({ length: 16 }).map((_, i) => (
-                                        <div key={i} className="w-[3px] h-[6px] rounded-sm" style={{ background: i < 9 ? bgColor : '#e2e8f0' }} />
-                                    ))}
-                                </div>
-                                <span className="text-[9px] font-bold text-[#9ba3af] tracking-widest uppercase">Client ID</span>
-                            </div>
+                    <div className="flex flex-col gap-4 px-5 py-4">
+                        <div className="flex items-center justify-center gap-1 rounded-lg border border-[#e9dff3] bg-[#faf7fd] p-1">
+                            <button type="button" onClick={() => setSide('front')} aria-pressed={side === 'front'} className={cn('rounded-md px-4 py-1.5 text-[10px] font-semibold', side === 'front' ? 'bg-[#9637e8] text-white' : 'text-[#777286]')}>Front</button>
+                            <button type="button" disabled={!student.processed_photo_back} onClick={() => setSide('back')} aria-pressed={side === 'back'} className={cn('rounded-md px-4 py-1.5 text-[10px] font-semibold disabled:cursor-not-allowed disabled:opacity-40', side === 'back' ? 'bg-[#9637e8] text-white' : 'text-[#777286]')}>Back</button>
+                        </div>
+                        <div className="flex min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-[#e7daf4] bg-[#f7f3ff] p-3 sm:min-h-[380px]">
+                            {(side === 'back' ? student.processed_photo_back : student.processed_photo) ? (
+                                <img src={(side === 'back' ? student.processed_photo_back : student.processed_photo) ?? undefined} alt={`${student.name} ${side} ID card`} className="max-h-[58vh] w-full object-contain" />
+                            ) : <div className="flex flex-col items-center gap-2 text-center text-[#827e90]"><CreditCard size={28} className="text-[#b6a2c6]" /><p className="text-[10px]">{side === 'back' ? 'No back side was rendered for this ID.' : 'The rendered ID preview is unavailable.'}</p></div>}
+                        </div>
+                        <div className="flex items-center justify-between gap-3 text-[10px]">
+                            <span className="font-semibold text-[#302d40]">{student.name}</span>
+                            <span className="font-mono text-[#777286]">{student.student_id}</span>
                         </div>
 
                         {/* Status banner */}
@@ -176,6 +143,7 @@ export default function IDPreviewModal({
                                     : <><AlertTriangle size={15} /> Revision requested for this ID</>}
                             </div>
                         )}
+                        {reviewStatus === 'revision' && student.revisionReason && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[10px] leading-4 text-red-800">Client revision: {student.revisionReason}</p>}
 
                         {/* Actions */}
                         {!readOnly && <div className="flex gap-3">
@@ -246,9 +214,11 @@ export default function IDPreviewModal({
                                 value={note}
                                 onChange={(e) => setNote(e.target.value)}
                                 placeholder="Describe the issue in more detail..."
+                                maxLength={900}
                                 rows={3}
-                                className="border border-[#e2e8f0] rounded-xl px-3 py-2.5 text-[13px] text-[#374151] placeholder-[#c8cbd9] focus:outline-none focus:ring-2 focus:ring-[#fde68a] focus:border-[#d97706] transition-colors resize-none"
+                                className="border border-[#dfc5f6] rounded-lg px-3 py-2.5 text-[11px] text-[#374151] placeholder-[#aaa5b5] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#9637e8] transition-colors resize-none"
                             />
+                            <span className="text-right text-[8px] text-[#9690a5]">{note.length}/900</span>
                         </div>
 
                         <div className="flex items-center gap-2.5">

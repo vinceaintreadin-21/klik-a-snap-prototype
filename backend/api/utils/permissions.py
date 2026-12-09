@@ -35,7 +35,7 @@ def check_order_access(request, order_id, action=OrderAction.VIEW):
     - ADMIN:       always allowed
     - OPERATOR:    must be assigned to the order
     - INSTITUTION: order must belong to their institution
-    - COORDINATOR: order must belong to their institution
+    - COORDINATOR: order must belong to their institution and be assigned to them
 
     Returns:
         (order, None)          — access granted, use the order object
@@ -80,6 +80,8 @@ def check_order_access(request, order_id, action=OrderAction.VIEW):
 
         if not institution or order.institution != institution:
             return None, Response({'error': 'Access denied'}, status=403)
+        if role == UserProfile.Role.COORDINATOR and not order.assigned_coordinators.filter(pk=request.user.pk).exists():
+            return None, Response({'error': 'This order is not assigned to your account'}, status=403)
 
     else:
         # Unknown role — deny by default

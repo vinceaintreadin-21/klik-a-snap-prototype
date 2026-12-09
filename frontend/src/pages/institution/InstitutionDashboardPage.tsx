@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-    ArrowRight, BadgeCheck, CheckCircle2, ChevronDown,
+    AlertTriangle, ArrowRight, BadgeCheck, CheckCircle2, ChevronDown,
     ClipboardList, Eye, RefreshCw, Users,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -17,6 +17,39 @@ type CoordinatorInvite = {
     user__invite__is_used: boolean | null
     user__invite__expires_at: string | null
     created_at: string
+}
+
+type PendingAction = {
+    id: string
+    priority: number
+    title: string
+    description: string
+    urgencyDate: string | null
+} & (
+    | { kind: 'approval' | 'records'; orderId: number }
+    | { kind: 'invite'; coordinatorId: number }
+)
+
+type DashboardOrder = {
+    id: number
+    status: string
+    batch_name: string
+    student_count?: number
+    deferred_count?: number
+    processed_count?: number
+    created_at: string
+    deadline?: string | null
+    submitted_for_client_at?: string | null
+}
+
+function isUrgentAction(action: PendingAction) {
+    if (action.kind === 'records') return true
+    if (!action.urgencyDate) return false
+    const endOfUrgencyWindow = new Date()
+    endOfUrgencyWindow.setHours(23, 59, 59, 999)
+    endOfUrgencyWindow.setDate(endOfUrgencyWindow.getDate() + 3)
+    const deadline = new Date(action.urgencyDate)
+    return !Number.isNaN(deadline.getTime()) && deadline <= endOfUrgencyWindow
 }
 
 function formatDate(value?: string | null) {
@@ -39,7 +72,8 @@ function ProgressBar({ processed, total }: { processed: number; total: number })
 
 export default function InstitutionDashboardPage() {
     const navigate = useNavigate()
-    const { orders, progress } = useOrders()
+    const { orders: rawOrders, progress } = useOrders()
+    const orders = rawOrders as DashboardOrder[]
     const [statusFilter, setStatusFilter] = useState('All statuses')
     const [clientName, setClientName] = useState('your client workspace')
     const [coordinatorInvites, setCoordinatorInvites] = useState<CoordinatorInvite[]>([])
@@ -67,11 +101,12 @@ export default function InstitutionDashboardPage() {
     const proofingOrders = orders.filter((order) =>
         order.status === 'PROOFING' && Boolean(order.submitted_for_client_at),
     )
+    const recordIssueOrders = orders.filter((order) => Number(order.deferred_count ?? 0) > 0)
     const pendingInvites = coordinatorInvites.filter((coordinator) =>
         !coordinator.user__is_active && coordinator.user__invite__is_used === false,
     )
 
-    const allPendingActions = useMemo(() => [
+    const allPendingActions = useMemo<PendingAction[]>(() => [
         ...proofingOrders.map((order) => ({
             id: `order-${order.id}`,
             priority: 0,
@@ -79,7 +114,16 @@ export default function InstitutionDashboardPage() {
             title: `Review the ID cards for #${order.id}`,
             description: `${order.batch_name} · ${Number(order.student_count ?? 0).toLocaleString()} subjects are ready for your check${order.deadline ? ` · Due ${formatDate(order.deadline)}` : ''}`,
             orderId: order.id,
-            urgencyDate: order.deadline || order.submitted_for_client_at || order.created_at,
+            urgencyDate: order.deadline || null,
+        })),
+        ...recordIssueOrders.map((order) => ({
+            id: `records-${order.id}`,
+            priority: 0,
+            kind: 'records' as const,
+            title: `Fix ${Number(order.deferred_count).toLocaleString()} subject records in #${order.id}`,
+            description: `${order.batch_name} · Correct deferred records before processing can continue${order.deadline ? ` · Due ${formatDate(order.deadline)}` : ''}`,
+            orderId: order.id,
+            urgencyDate: order.deadline || order.created_at || null,
         })),
         ...pendingInvites.map((coordinator) => ({
             id: `invite-${coordinator.user__id}`,
@@ -88,9 +132,15 @@ export default function InstitutionDashboardPage() {
             title: `${coordinator.user__first_name || coordinator.user__email} hasn’t accepted the invitation`,
             description: `Coordinator invite sent ${formatDate(coordinator.created_at)}`,
             coordinatorId: coordinator.user__id,
-            urgencyDate: coordinator.user__invite__expires_at || coordinator.created_at,
+            urgencyDate: coordinator.user__invite__expires_at || null,
         })),
-    ].sort((a, b) => a.priority - b.priority || new Date(a.urgencyDate).getTime() - new Date(b.urgencyDate).getTime()), [proofingOrders, pendingInvites])
+    ].sort((a, b) => {
+        const urgentDifference = Number(isUrgentAction(b)) - Number(isUrgentAction(a))
+        if (urgentDifference) return urgentDifference
+        const dateA = a.urgencyDate ? new Date(a.urgencyDate).getTime() : Number.POSITIVE_INFINITY
+        const dateB = b.urgencyDate ? new Date(b.urgencyDate).getTime() : Number.POSITIVE_INFINITY
+        return a.priority - b.priority || dateA - dateB
+    }), [proofingOrders, recordIssueOrders, pendingInvites])
     const pendingActions = allPendingActions.slice(0, 5)
 
     const recentOrders = useMemo(() => [...orders]
@@ -98,7 +148,7 @@ export default function InstitutionDashboardPage() {
         .filter((order) => statusFilter === 'All statuses' || order.status === statusFilter)
         .slice(0, 5), [orders, statusFilter])
 
-    const getProgress = (order: any) => {
+    const getProgress = (order: DashboardOrder) => {
         const orderProgress = progress[order.id]
         return {
             processed: orderProgress?.processed ?? order.processed_count ?? 0,
@@ -106,19 +156,19 @@ export default function InstitutionDashboardPage() {
         }
     }
 
-    const getStatusLabel = (order: any) => {
+    const getStatusLabel = (order: DashboardOrder) => {
         if (order.status === 'PROOFING') return order.submitted_for_client_at ? 'Waiting for your approval' : 'Proofing'
         if (order.status === 'PENDING') return 'Pending'
         if (order.status === 'FAILED') return 'Needs attention'
         return order.status
     }
 
-    const getNextStep = (order: any) => {
+    const getNextStep = (order: DashboardOrder) => {
+        if (Number(order.deferred_count ?? 0) > 0) {
+            return { label: 'Fix Records', action: () => navigate(`/client/orders?order=${order.id}&tab=deferred`), disabled: false, style: 'primary' }
+        }
         if (order.status === 'PROOFING' && order.submitted_for_client_at) {
             return { label: 'Review and Approve', action: () => navigate(`/client/proofing?order=${order.id}`), disabled: false, style: 'primary' }
-        }
-        if (order.validation_issue_count > 0) {
-            return { label: 'Fix Records', action: undefined, disabled: true, style: 'outline' }
         }
         return { label: 'View', action: () => navigate('/client/orders'), disabled: false, style: 'outline' }
     }
@@ -130,8 +180,9 @@ export default function InstitutionDashboardPage() {
             await api.post(`/institution/coordinators/${coordinatorId}/resend-invite/`)
             setInviteMessage('Invitation resent.')
             await loadDashboardDetails()
-        } catch (error: any) {
-            setInviteMessage(error.response?.data?.error || 'Could not resend the invitation.')
+        } catch (error: unknown) {
+            const responseError = error as { response?: { data?: { error?: string } } }
+            setInviteMessage(responseError.response?.data?.error || 'Could not resend the invitation.')
         } finally {
             setResendingInvite(null)
         }
@@ -150,7 +201,15 @@ export default function InstitutionDashboardPage() {
                         <h2 className="text-[14px] font-semibold text-[#242238]">
                             Pending Actions <span className="text-[#7e35c7]">({allPendingActions.length})</span>
                         </h2>
-                        {allPendingActions.length > pendingActions.length && <span className="text-[11px] font-medium text-[#737184]">Showing the 5 most urgent</span>}
+                        {allPendingActions.length > pendingActions.length ? (
+                            <button onClick={() => navigate('/client/pending-actions')} className="text-[11px] font-semibold text-[#8135c3] hover:underline">
+                                View All Pending Actions ({allPendingActions.length}) →
+                            </button>
+                        ) : allPendingActions.length > 0 && (
+                            <button onClick={() => navigate('/client/pending-actions')} className="text-[11px] font-semibold text-[#8135c3] hover:underline">
+                                View All Pending Actions →
+                            </button>
+                        )}
                     </div>
                     {pendingActions.length ? (
                         <div className="divide-y divide-[#f0eaf7] px-3 py-1 sm:px-4">
@@ -158,26 +217,32 @@ export default function InstitutionDashboardPage() {
                                 <div key={action.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
                                     <div className={cn(
                                         'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                                        action.kind === 'approval' ? 'bg-[#f1e6ff] text-[#8533ce]' : 'bg-[#fff5d8] text-[#c08300]',
+                                        action.kind === 'approval' ? 'bg-[#f1e6ff] text-[#8533ce]' : action.kind === 'records' ? 'bg-[#fff5d8] text-[#c08300]' : 'bg-[#fff5d8] text-[#c08300]',
                                     )}>
-                                        {action.kind === 'approval' ? <BadgeCheck size={16} /> : <Users size={15} />}
+                                        {action.kind === 'approval' ? <BadgeCheck size={16} /> : action.kind === 'records' ? <AlertTriangle size={16} /> : <Users size={15} />}
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-[12px] font-semibold leading-4 text-[#272638]">{action.title}</p>
                                         <p className="mt-0.5 text-[11px] leading-4 text-[#757487]">{action.description}</p>
                                     </div>
+                                    {isUrgentAction(action) && <span className="rounded-full bg-[#fff0ed] px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#bd392e]">Urgent</span>}
                                     {action.kind === 'approval' ? (
                                         <button onClick={() => navigate(`/client/proofing?order=${action.orderId}`)}
                                             className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md bg-[#9637e8] px-3 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-[#8025ce]">
                                             Review and Approve <ArrowRight size={13} />
                                         </button>
-                                    ) : (
+                                    ) : action.kind === 'records' ? (
+                                        <button onClick={() => navigate(`/client/orders?order=${action.orderId}&tab=deferred`)}
+                                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#d9b9f7] px-3 py-2 text-[11px] font-semibold text-[#7834b5] transition-colors hover:bg-[#faf5ff]">
+                                            Fix Records <ArrowRight size={13} />
+                                        </button>
+                                    ) : action.kind === 'invite' ? (
                                         <button onClick={() => handleResendInvite(action.coordinatorId)} disabled={resendingInvite === action.coordinatorId}
                                             className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#d9b9f7] px-3 py-2 text-[11px] font-semibold text-[#7834b5] transition-colors hover:bg-[#faf5ff] disabled:cursor-wait disabled:opacity-60">
                                             <RefreshCw size={12} className={resendingInvite === action.coordinatorId ? 'animate-spin' : ''} />
                                             {resendingInvite === action.coordinatorId ? 'Sending…' : 'Resend Invite'}
                                         </button>
-                                    )}
+                                    ) : null}
                                 </div>
                             ))}
                         </div>
@@ -264,7 +329,7 @@ export default function InstitutionDashboardPage() {
                                                                 'inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                                                                 nextStep.style === 'primary' ? 'bg-[#9637e8] text-white hover:bg-[#8025ce]' : 'border border-[#d9c1f5] bg-white text-[#7834b5] hover:bg-[#faf5ff]',
                                                             )}>
-                                                            {nextStep.label}{nextStep.action && <Eye size={11} />}
+                                                            {nextStep.label}<Eye size={11} />
                                                         </button>
                                                     </td>
                                                 </tr>

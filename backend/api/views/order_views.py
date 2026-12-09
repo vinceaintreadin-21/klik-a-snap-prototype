@@ -142,7 +142,10 @@ def _list_orders(request):
                 processed_count=Count('subjects', filter=Q(subjects__photo_status=Subject.PhotoStatus.PROCESSED), distinct=True),
                 qr_ready_count=Count('subjects', filter=Q(subjects__qr_code_url__gt=''), distinct=True),
                 deferred_count=Count('deferred_rows', filter=Q(deferred_rows__resolved_at__isnull=True), distinct=True),
-            ).filter(institution=profile.institution)
+            ).filter(
+                institution=profile.institution,
+                assigned_coordinators=request.user,
+            )
 
         if profile.role == UserProfile.Role.OPERATOR:
             active_revision = (

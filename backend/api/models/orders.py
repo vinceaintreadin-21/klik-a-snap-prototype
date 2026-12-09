@@ -26,6 +26,12 @@ class Order(models.Model):
         null=True, blank=True,
         related_name='assigned_orders'
     )
+    assigned_coordinators = models.ManyToManyField(
+        User,
+        blank=True,
+        related_name='coordinated_orders',
+        help_text='Client coordinators assigned to this order.',
+    )
 
     # Core fields
     school_name = models.CharField(max_length=255)

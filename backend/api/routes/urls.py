@@ -30,6 +30,7 @@ from api.views.institution_views import (
     update_institution, get_institution_orders,
     get_my_institution, update_my_institution, change_my_password, 
     invite_coordinator, list_coordinators, resend_coordinator_invite,
+    assign_coordinator_orders,
 )
 
 from api.views.analytics_views import (
@@ -145,6 +146,7 @@ urlpatterns = [
     path('institution/coordinators/', list_coordinators, name='list-coordinators'),
     path('institution/coordinators/invite/', invite_coordinator, name='invite-coordinator'),
     path('institution/coordinators/<int:coordinator_id>/resend-invite/', resend_coordinator_invite, name='resend-coordinator-invite'),
+    path('institution/coordinators/<int:coordinator_id>/assign-orders/', assign_coordinator_orders, name='assign-coordinator-orders'),
 
     path('coordinator/join/<uuid:token>/', validate_invite, name='validate-invite'),   # GET
     path('coordinator/join/<uuid:token>/accept/', accept_invite, name='accept-invite'),

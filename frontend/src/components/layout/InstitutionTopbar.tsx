@@ -6,6 +6,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/client/dashboard': 'Dashboard',
   '/client/orders': 'Orders',
   '/client/orders/new': 'New Order',
+  '/client/pending-actions': 'Pending Actions',
   '/client/coordinators': 'Coordinators',
   '/client/proofing': 'Proofing',
 }

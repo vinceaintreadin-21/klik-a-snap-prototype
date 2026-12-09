@@ -423,7 +423,7 @@ export default function NewOrderPage() {
         <div className="flex flex-col min-h-full">
             <div className="flex flex-col gap-4 bg-[#f5f3ff] flex-1">
                 {/* Compact workflow strip; the page title lives in the shared top bar. */}
-                <div className="flex flex-wrap items-center justify-start gap-3 border-b border-[#e8ddf5] bg-white px-4 py-2 sm:gap-5 sm:px-6">
+                <div className="flex flex-wrap items-center justify-start gap-2 border-b border-[#e8ddf5] bg-white px-4 py-2 sm:gap-3 sm:px-6">
                     <div className="shrink-0">
                         <p className="text-[10px] font-bold uppercase tracking-[0.7px] text-[#8735d0]">
                             New Order · Step {step} of 3
@@ -432,7 +432,7 @@ export default function NewOrderPage() {
                             {step === 1 ? 'Upload list' : step === 2 ? 'Review data' : 'Generate QR codes'}
                         </h2>
                     </div>
-                    <div className="ml-auto flex min-w-0 items-center">
+                    <div className="mr-auto flex min-w-0 items-center">
                         <StepIndicator step={1} current={step} />
                         <StepDivider done={step > 1} />
                         <StepIndicator step={2} current={step} />
@@ -757,46 +757,52 @@ export default function NewOrderPage() {
 
                 {/* ── STEP 3 ── */}
                 {step === 3 && (
-                    <div className="flex flex-col items-center justify-center flex-1 gap-6 px-4 py-8 sm:px-6">
-                        <div className="w-full max-w-[480px] bg-white border border-[#e2e8f0] rounded-2xl p-6 sm:p-10 flex flex-col items-center gap-5 shadow-[0px_4px_24px_rgba(0,74,198,0.08)]">
-                            <div className="w-20 h-20 rounded-2xl bg-[#f3e8ff] flex items-center justify-center">
-                                <QrCode size={40} className="text-[#7e22ce]" />
+                    <div className="flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-8">
+                        <section aria-labelledby="created-order-title" className="h-fit w-full max-w-[520px] overflow-hidden rounded-xl border border-[#dfc5f6] bg-white shadow-[0_2px_10px_rgba(91,33,182,0.08)]">
+                            <header className="flex items-center justify-between gap-3 border-b border-[#f0eaf5] bg-[#fbf8ff] px-4 py-3 sm:px-5">
+                                <div className="flex items-center gap-2">
+                                    <QrCode size={15} className="text-[#8735d0]" />
+                                    <h3 id="created-order-title" className="text-[12px] font-semibold text-[#514d60]">Order summary</h3>
+                                </div>
+                                <button onClick={() => navigate(`/client/orders?order=${createdOrder?.id ?? ''}`)} className="inline-flex items-center gap-1 rounded-md border border-[#dfc5f6] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#7834b5] hover:bg-[#f8efff]">
+                                    Go to Order <ChevronRight size={12} />
+                                </button>
+                            </header>
+                            <div className="flex flex-col items-center gap-4 p-4 sm:p-5">
+                                <div className="flex flex-col items-center text-center">
+                                    <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-[#dcfce7] text-[#15803d]"><CheckCircle2 size={22} /></div>
+                                    <h4 className="text-[15px] font-bold text-[#27243a]">Order #{createdOrder?.id ?? '—'} created</h4>
+                                    <p className="mt-1 text-[10px] text-[#777286]">{createdOrder?.ready_count ?? createdOrder?.student_count ?? 0} QR codes generated · sent to KAS</p>
+                                </div>
+                                <div className="w-full divide-y divide-[#eee8f4] rounded-lg border border-[#eee8f4] bg-white px-3.5">
+                                    {[
+                                        { label: 'Subjects', value: String(createdOrder?.client_total_rows ?? parsedRows.length) },
+                                        { label: 'Ready', value: String(createdOrder?.ready_count ?? createdOrder?.student_count ?? 0) },
+                                        { label: 'Deferred, fix before printing', value: String(createdOrder?.deferred_count ?? errorRows.length) },
+                                    ].map(({ label, value }) => (
+                                        <div key={label} className="flex items-center justify-between gap-3 py-2 text-[10px]">
+                                            <span className="text-[#696578]">{label}</span>
+                                            <strong className="tabular-nums text-[#393548]">{value}</strong>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="grid w-full gap-2 sm:grid-cols-2">
+                                    {(createdOrder?.ready_count ?? createdOrder?.student_count ?? 0) > 0 && <button
+                                        onClick={handleDownloadQR}
+                                        disabled={downloadingQR || downloadedQR}
+                                        className={cn(
+                                            'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-[10px] font-semibold transition-colors',
+                                            downloadedQR ? 'border border-[#bbf7d0] bg-[#dcfce7] text-[#166534]' :
+                                                'bg-[#9637e8] text-white hover:bg-[#8025ce] disabled:cursor-wait disabled:opacity-60'
+                                        )}>
+                                        {downloadedQR ? <><CheckCircle2 size={13} /> Downloaded</> :
+                                            downloadingQR ? <><Loader2 size={13} className="animate-spin" /> Preparing…</> :
+                                                <><Download size={13} /> Download QR Cards</>}
+                                    </button>}
+                                    {(createdOrder?.deferred_count ?? 0) > 0 && <button onClick={() => navigate(`/client/orders?order=${createdOrder.id}&tab=deferred`)} className="inline-flex min-h-9 items-center justify-center rounded-md border border-[#dfc5f6] px-3 py-2 text-[10px] font-semibold text-[#7834b5] hover:bg-[#faf5ff]">Fix {createdOrder.deferred_count} Deferred Rows</button>}
+                                </div>
                             </div>
-                            <div className="text-center">
-                                <h3 className="text-[22px] font-bold text-[#0b1c30]">Order Created!</h3>
-                            </div>
-                            <div className="w-full bg-[#f8fafc] border border-[#f1f5f9] rounded-xl px-5 py-4 flex flex-col gap-2.5">
-                                {[
-                                    { label: 'Order ID', value: `#${createdOrder?.id ?? '—'}` },
-                                    { label: 'Batch Name', value: batchName },
-                                    { label: 'Total rows', value: String(createdOrder?.client_total_rows ?? parsedRows.length) },
-                                    { label: 'Subjects ready', value: String(createdOrder?.ready_count ?? createdOrder?.student_count ?? 0) },
-                                    { label: 'Deferred for correction', value: String(createdOrder?.deferred_count ?? errorRows.length) },
-                                    { label: 'Status', value: createdOrder?.status ?? 'PENDING' },
-                                ].map(({ label, value }) => (
-                                    <div key={label} className="flex items-center justify-between text-[13px]">
-                                        <span className="text-[#9ba3af]">{label}</span>
-                                        <span className="font-semibold text-[#0b1c30]">{value}</span>
-                                    </div>
-                                ))}
-                            </div>
-                            {(createdOrder?.ready_count ?? createdOrder?.student_count ?? 0) > 0 && <button
-                                onClick={handleDownloadQR}
-                                disabled={downloadingQR || downloadedQR}
-                                className={cn(
-                                    'w-full flex items-center justify-center gap-2 py-3 rounded-xl text-[15px] font-semibold transition-all shadow-sm',
-                                    downloadedQR ? 'bg-[#dcfce7] text-[#166534] border border-[#bbf7d0]' :
-                                        downloadingQR ? 'bg-[#7e22ce] text-white opacity-70 cursor-wait' :
-                                            'bg-[#7e22ce] text-white hover:bg-[#6b21a8]'
-                                )}>
-                                {downloadedQR ? <><CheckCircle2 size={18} /> Downloaded Successfully</> :
-                                    downloadingQR ? <><Loader2 size={18} className="animate-spin" /> Preparing…</> :
-                                        <><Download size={18} /> Download QR Codes (.zip)</>}
-                            </button>}
-                            {(createdOrder?.deferred_count ?? 0) > 0 && <button onClick={() => navigate(`/client/orders?order=${createdOrder.id}&tab=deferred`)} className="w-full rounded-xl border border-[#dfc5f6] px-4 py-2.5 text-[13px] font-semibold text-[#7834b5] hover:bg-[#faf5ff]">Fix {createdOrder.deferred_count} deferred rows</button>}
-                            <button onClick={() => navigate(`/client/orders?order=${createdOrder?.id ?? ''}`)} className="w-full rounded-xl bg-[#7e22ce] px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-[#6b21a8]">Go to Order</button>
-                            <button onClick={() => navigate('/client/orders')} className="text-[13px] text-[#9ba3af] hover:text-[#374151] transition-colors">Return to Orders</button>
-                        </div>
+                        </section>
                     </div>
                 )}
             </div>

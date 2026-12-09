@@ -87,7 +87,8 @@ def coordinator_orders(request):
         return Response({'error': 'No institution linked to this account'}, status=403)
 
     orders = Order.objects.filter(
-        institution=institution
+        institution=institution,
+        assigned_coordinators=request.user,
     ).annotate(
         total_students=Count('subjects')
     ).values(
@@ -118,7 +119,8 @@ def coordinator_search_students(request):
         return Response({'error': 'Query parameter q is required'}, status=400)
 
     subjects = Subject.objects.filter(
-        order__institution=institution
+        order__institution=institution,
+        order__assigned_coordinators=request.user,
     ).filter(
         full_name__icontains=query
     ).select_related('order').values(
@@ -141,7 +143,11 @@ def coordinator_student_list(request, order_id):
         return Response({'error': 'No institution linked'}, status=403)
 
     try:
-        order = Order.objects.get(id=order_id, institution=institution)
+        order = Order.objects.get(
+            id=order_id,
+            institution=institution,
+            assigned_coordinators=request.user,
+        )
     except Order.DoesNotExist:
         return Response({'error': 'Order not found'}, status=404)
 
@@ -165,7 +171,10 @@ def mark_photographed(request, student_id):
     except Subject.DoesNotExist:
         return Response({'error': 'Subject not found'}, status=404)
 
-    if subject.order.institution != request.user.profile.institution:
+    if (
+        subject.order.institution != request.user.profile.institution
+        or not subject.order.assigned_coordinators.filter(pk=request.user.pk).exists()
+    ):
         return Response({'error': 'Access denied'}, status=403)
 
     subject.is_photographed = not subject.is_photographed
@@ -186,8 +195,9 @@ def coordinator_proofing_orders(request):
 
     orders = Order.objects.filter(
         institution=institution,
-        status=Order.Status.PROOFING
+        status=Order.Status.PROOFING,
+        assigned_coordinators=request.user,
     ).values('id', 'school_name', 'batch_name', 'student_count')
 
     return Response(list(orders))
-    
+

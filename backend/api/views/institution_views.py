@@ -16,6 +16,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from api.utils.emails import send_transactional_email 
 from django.db import transaction
 from api.models.orders import Order
+from api.models.subjects import Subject
 import uuid
 
 
@@ -412,6 +413,8 @@ def change_my_password(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def invite_coordinator(request):
+    if getattr(getattr(request.user, 'profile', None), 'role', None) != UserProfile.Role.INSTITUTION:
+        return Response({'error': 'Client admin access required'}, status=403)
     try:
         institution = request.user.institution
     except Exception:
@@ -422,6 +425,23 @@ def invite_coordinator(request):
 
     if not name or not email:
         return Response({'error': 'Name and email are required'}, status=400)
+
+    order_ids = request.data.get('order_ids')
+    if not isinstance(order_ids, list) or not order_ids or any(
+        not isinstance(order_id, int) or isinstance(order_id, bool) for order_id in order_ids
+    ):
+        return Response({'error': 'Select at least one valid order for this coordinator'}, status=400)
+
+    selected_orders = Order.objects.filter(institution=institution, id__in=set(order_ids))
+    if selected_orders.count() != len(set(order_ids)):
+        return Response({'error': 'One or more selected orders do not belong to this client'}, status=400)
+
+    try:
+        expires_in_hours = int(request.data.get('expires_in_hours', 168))
+    except (TypeError, ValueError):
+        return Response({'error': 'expires_in_hours must be 24, 48, or 168'}, status=400)
+    if expires_in_hours not in (24, 48, 168):
+        return Response({'error': 'expires_in_hours must be 24, 48, or 168'}, status=400)
 
     if User.objects.filter(email=email).exists():
         return Response({'error': 'Email already in use'}, status=400)
@@ -442,16 +462,16 @@ def invite_coordinator(request):
     profile.is_active = False
     profile.save()
 
-    #expiration 
-    expires_in_hours = int(request.data.get('expires_in_hours', 168))
     invite = CoordinatorInvite.objects.create(
         user=user,
         institution=institution,
         expires_at=timezone.now() + timedelta(hours=expires_in_hours)
     )
+    user.coordinated_orders.set(selected_orders)
 
     base_url = request.data.get('base_url', '').rstrip('/') or settings.FRONTEND_BASE_URL.rstrip('/')
     invite_url = f"{base_url}/coordinator/join/{invite.token}" 
+    expiry_description = {24: '24 hours', 48: '48 hours', 168: '7 days'}[expires_in_hours]
 
     send_transactional_email(
         subject='You have been invited as a Coordinator',
@@ -460,7 +480,7 @@ def invite_coordinator(request):
             f"You have been invited to join {institution.name} as a Photo Day Coordinator on Klik-a-Snap.\n\n"
             f"Click the link below to set your password and activate your account:\n"
             f"{invite_url}\n\n"
-            f"This link expires in 7 days.\n\n"
+            f"This link expires in {expiry_description}.\n\n"
             f"Best regards,\nThe Klik-a-Snap Team"
         ),
         recipient_list=[email],
@@ -473,6 +493,7 @@ def invite_coordinator(request):
         'token':      str(invite.token),
         'invite_url': invite_url,
         'expires_at': invite.expires_at,
+        'assigned_order_ids': list(selected_orders.values_list('id', flat=True)),
     }, status=201)
 
 @api_view(['POST'])
@@ -524,18 +545,105 @@ def resend_coordinator_invite(request, coordinator_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_coordinators(request):
+    if getattr(getattr(request.user, 'profile', None), 'role', None) != UserProfile.Role.INSTITUTION:
+        return Response({'error': 'Client admin access required'}, status=403)
     try:
         institution = request.user.institution
     except Exception:
         return Response({'error': 'No institution linked'}, status=403)
 
-    coordinators = UserProfile.objects.filter(
+    profiles = UserProfile.objects.filter(
         institution=institution,
         role=UserProfile.Role.COORDINATOR
-    ).select_related('user').values(
-        'user__id', 'user__first_name', 'user__email',
-        'is_active', 'created_at', 'user__is_active',
-        'user__invite__is_used', 'user__invite__expires_at',
-    )
+    ).select_related('user', 'user__invite').prefetch_related('user__coordinated_orders')
 
-    return Response(list(coordinators))
+    now = timezone.now()
+    result = []
+    for profile in profiles:
+        user = profile.user
+        invite = getattr(user, 'invite', None)
+        assigned_orders = list(user.coordinated_orders.all().order_by('id'))
+        captured = Subject.objects.filter(
+            order__assigned_coordinators=user,
+            is_photographed=True,
+        ).count()
+        photo_limit = sum(order.student_count for order in assigned_orders)
+        if user.is_active and profile.is_active:
+            link_status = 'Active'
+        elif invite and not invite.is_used and invite.expires_at <= now:
+            link_status = 'Expired'
+        else:
+            link_status = 'Pending'
+
+        result.append({
+            # Keep the existing keys used by the dashboard and pending-actions page.
+            'user__id': user.id,
+            'user__first_name': user.first_name,
+            'user__email': user.email,
+            'is_active': profile.is_active,
+            'created_at': profile.created_at,
+            'user__is_active': user.is_active,
+            'user__invite__is_used': invite.is_used if invite else None,
+            'user__invite__expires_at': invite.expires_at if invite else None,
+            'invite_url': (
+                f"{settings.FRONTEND_BASE_URL.rstrip('/')}/coordinator/join/{invite.token}"
+                if invite and not invite.is_used else None
+            ),
+            # Additional coordinator-management details.
+            'name': user.first_name or user.username,
+            'email': user.email,
+            'link_status': link_status,
+            'assigned_orders': [
+                {
+                    'id': order.id,
+                    'batch_name': order.batch_name,
+                    'school_name': order.school_name,
+                    'status': order.status,
+                    'student_count': order.student_count,
+                    'deadline': order.deadline,
+                }
+                for order in assigned_orders
+            ],
+            'photos_captured': captured,
+            'photo_limit': photo_limit,
+            'last_active': user.last_login,
+        })
+
+    return Response(result)
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated])
+def assign_coordinator_orders(request, coordinator_id):
+    if getattr(getattr(request.user, 'profile', None), 'role', None) != UserProfile.Role.INSTITUTION:
+        return Response({'error': 'Client admin access required'}, status=403)
+    try:
+        institution = request.user.institution
+    except Exception:
+        return Response({'error': 'No institution linked'}, status=403)
+
+    coordinator = UserProfile.objects.filter(
+        user_id=coordinator_id,
+        institution=institution,
+        role=UserProfile.Role.COORDINATOR,
+    ).select_related('user').first()
+    if coordinator is None:
+        return Response({'error': 'Coordinator not found'}, status=404)
+
+    order_ids = request.data.get('order_ids')
+    if not isinstance(order_ids, list) or any(not isinstance(order_id, int) or isinstance(order_id, bool) for order_id in order_ids):
+        return Response({'error': 'order_ids must be a list of order IDs'}, status=400)
+
+    unique_ids = set(order_ids)
+    orders = Order.objects.filter(institution=institution, id__in=unique_ids)
+    if orders.count() != len(unique_ids):
+        return Response({'error': 'One or more orders do not belong to this client'}, status=400)
+
+    with transaction.atomic():
+        coordinator.user.coordinated_orders.set(orders)
+
+    return Response({
+        'message': 'Coordinator order assignments updated',
+        'coordinator_id': coordinator_id,
+        'assigned_orders': list(orders.order_by('id').values('id', 'batch_name', 'school_name', 'status', 'student_count', 'deadline')),
+    })

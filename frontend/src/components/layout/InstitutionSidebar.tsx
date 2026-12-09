@@ -1,7 +1,7 @@
 import CollapsibleSidebar, { type SidebarToggleProps } from './CollapsibleSidebar'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-    LayoutDashboard, ClipboardList, Users, CheckSquare,
+    LayoutDashboard, ClipboardList, Users, CheckSquare, ClipboardCheck,
 } from 'lucide-react'
 import SidebarNavButton from './SidebarNavButton'
 import { cn } from '../../lib/utils'
@@ -16,6 +16,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
     { key: 'dashboard', icon: LayoutDashboard, label: 'Dashboard', path: '/client/dashboard' },
     { key: 'orders', icon: ClipboardList, label: 'Orders', path: '/client/orders' },
+    { key: 'pending-actions', icon: ClipboardCheck, label: 'Pending Actions', path: '/client/pending-actions' },
     { key: 'coordinators', icon: Users, label: 'Coordinators', path: '/client/coordinators' },
     { key: 'proofing', icon: CheckSquare, label: 'Proofing & Approvals', path: '/client/proofing' },
 ]

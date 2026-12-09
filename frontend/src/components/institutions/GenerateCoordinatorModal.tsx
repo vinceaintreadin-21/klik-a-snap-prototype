@@ -6,9 +6,17 @@ import api from '../../utils/api'
 interface GenerateCoordinatorModalProps {
     onClose: () => void
     onSuccess: () => void
+    orders: CoordinatorInviteOrder[]
 }
 
-export default function GenerateCoordinatorModal({ onClose, onSuccess }: GenerateCoordinatorModalProps) {
+export type CoordinatorInviteOrder = {
+    id: number
+    batch_name: string
+    status: string
+    student_count: number
+}
+
+export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }: GenerateCoordinatorModalProps) {
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [expiry, setExpiry] = useState<'24h' | '48h' | '7d'>('48h')
@@ -17,11 +25,12 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [generatedLink, setGeneratedLink] = useState('')
+    const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
 
     const expiryHours = { '24h': 24, '48h': 48, '7d': 168 }
 
     const handleGenerate = async () => {
-        if (!name.trim() || !email.trim()) return
+        if (!name.trim() || !email.trim() || !selectedOrderIds.length) return
         setLoading(true)
         setError(null)
         try {
@@ -29,21 +38,24 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
                 name: name.trim(),
                 email: email.trim(),
                 expires_in_hours: expiryHours[expiry],
+                order_ids: selectedOrderIds,
             })
             setGeneratedLink(res.data?.invite_url ?? `${window.location.origin}/coordinator/join/${res.data?.token}`)
             setGenerated(true)
             onSuccess()
-        } catch (err: any) {
-            setError(err.response?.data?.error || 'Failed to generate coordinator link.')
+        } catch (err: unknown) {
+            const responseError = err as { response?: { data?: { error?: string } } }
+            setError(responseError.response?.data?.error || 'Failed to generate coordinator link.')
         } finally {
             setLoading(false)
         }
     }
 
     const handleCopy = () => {
-        navigator.clipboard.writeText(generatedLink)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
+        void navigator.clipboard.writeText(generatedLink).then(() => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2000)
+        }).catch(() => setError('Could not copy the invitation link.'))
     }
 
     const initials = name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
@@ -51,7 +63,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
             <div className="absolute inset-0 bg-[rgba(15,23,42,0.35)] backdrop-blur-[2px]" onClick={onClose} />
-            <div className="relative bg-white rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.15)] w-[480px] overflow-hidden">
+            <div className="relative flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.15)]">
 
                 {/* Header */}
                 <div className="flex items-start justify-between px-6 py-5 border-b border-[#f1f5f9]">
@@ -60,8 +72,8 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
                             <Link2 size={18} className="text-[#7e22ce]" />
                         </div>
                         <div>
-                            <h2 className="text-[16px] font-bold text-[#0b1c30]">Generate New Coordinator</h2>
-                            <p className="text-[12px] text-[#9ba3af] mt-0.5">Create a mobile photo capture link</p>
+                            <h2 className="text-[16px] font-bold text-[#0b1c30]">Invite Coordinator</h2>
+                            <p className="text-[12px] text-[#9ba3af] mt-0.5">Assign orders and send a mobile photo capture link</p>
                         </div>
                     </div>
                     <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[#f1f5f9] transition-colors">
@@ -69,7 +81,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
                     </button>
                 </div>
 
-                <div className="px-6 py-5 flex flex-col gap-4">
+                <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5">
                     {!generated ? (
                         <>
                             {/* Name */}
@@ -94,6 +106,24 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="border border-[#e2e8f0] rounded-lg px-3 py-2.5 text-[14px] text-[#374151] placeholder-[#c8cbd9] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#7e22ce] transition-colors"
                                 />
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">Assign to orders <span className="text-red-500">*</span></label>
+                                {orders.length ? (
+                                    <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-[#e2e8f0] p-2">
+                                        {orders.map((order) => {
+                                            const selected = selectedOrderIds.includes(order.id)
+                                            return (
+                                                <label key={order.id} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 ${selected ? 'border-[#c084fc] bg-[#faf5ff]' : 'border-transparent hover:bg-[#f8fafc]'}`}>
+                                                    <input type="checkbox" checked={selected} onChange={() => setSelectedOrderIds((current) => selected ? current.filter((id) => id !== order.id) : [...current, order.id])} className="mt-0.5 size-4 accent-[#7e22ce]" />
+                                                    <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold text-[#374151]">#{order.id} · {order.batch_name}</span><span className="mt-0.5 block text-[11px] text-[#64748b]">{order.status.replaceAll('_', ' ')} · {order.student_count.toLocaleString()} subjects</span></span>
+                                                </label>
+                                            )
+                                        })}
+                                    </div>
+                                ) : <p className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-4 text-center text-[12px] text-[#64748b]">Create an order before inviting a coordinator.</p>}
+                                <span className="text-[11px] text-[#64748b]">{selectedOrderIds.length} orders selected</span>
                             </div>
 
                             {/* Link expiry */}
@@ -135,10 +165,10 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess }: Generat
                                 </button>
                                 <button
                                     onClick={handleGenerate}
-                                    disabled={!name.trim() || !email.trim() || loading}
+                                    disabled={!name.trim() || !email.trim() || !selectedOrderIds.length || loading}
                                     className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#7e22ce] text-white text-[13px] font-medium hover:bg-[#6b21a8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
                                     <Link2 size={14} />
-                                    {loading ? 'Generating…' : 'Generate Link'}
+                                    {loading ? 'Sending…' : 'Send Invite'}
                                 </button>
                             </div>
                         </>

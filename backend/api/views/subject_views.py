@@ -433,8 +433,8 @@ def request_revision(request, student_id):
         return err
 
     reason = request.data.get("reason", "revision_requested")
-    if not isinstance(reason, str) or not reason.strip() or len(reason) > 100:
-        return Response({"error": "Provide a revision reason of 1 to 100 characters"}, status=400)
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+        return Response({"error": "Provide a revision reason of 1 to 1000 characters"}, status=400)
 
     with transaction.atomic():
         order = Order.objects.select_for_update().filter(pk=subject.order_id).first()
@@ -452,8 +452,8 @@ def request_revision(request, student_id):
             "client_revision_requested_at", "client_revision_resolved_at",
             "client_revision_reason", "is_approved", "updated_at",
         ])
-        order.submitted_for_client_at = None
-        order.save(update_fields=["submitted_for_client_at", "updated_at"])
+        # Keep the current client review session open so the client can review
+        # other cards. Active revision records still block batch approval.
         QualityEvent.objects.create(
             order=order,
             subject=subject,

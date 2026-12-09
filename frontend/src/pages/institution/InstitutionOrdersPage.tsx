@@ -277,7 +277,7 @@ export default function InstitutionOrdersPage() {
                         <table className="w-full min-w-[930px] border-collapse">
                             <thead>
                                 <tr className="bg-[#f1e9fa]">
-                                    {['Order', 'Batch', 'Status', 'Progress', 'Created', 'Deadline', 'Next step', ''].map((label, index) => <th key={`${label}-${index}`} className="px-3 py-2.5 text-left text-[9px] font-bold uppercase tracking-[0.45px] text-[#684a86]">{label}</th>)}
+                                    {['Order', 'Batch', 'Status', 'Progress', 'Created', 'Next step', ''].map((label, index) => <th key={`${label}-${index}`} className="px-3 py-2.5 text-left text-[9px] font-bold uppercase tracking-[0.45px] text-[#684a86]">{label}</th>)}
                                 </tr>
                             </thead>
                             <tbody>
@@ -287,7 +287,7 @@ export default function InstitutionOrdersPage() {
                                     const nextAction = order.deferred_count > 0
                                         ? { label: 'Fix Records', action: () => void loadOrderDetails(order, 'deferred'), primary: true }
                                         : order.status === 'PROOFING' && order.submitted_for_client_at
-                                            ? { label: 'Review and Approve', action: () => navigate(`/client/proofing?order=${order.id}`), primary: true }
+                                            ? { label: 'Approve Cards', action: () => navigate(`/client/proofing?order=${order.id}`), primary: true }
                                             : { label: 'View', action: () => void loadOrderDetails(order), primary: false }
                                     return (
                                         <tr key={order.id} className="border-t border-[#f0eaf5] hover:bg-[#fdfbff]">
@@ -302,7 +302,6 @@ export default function InstitutionOrdersPage() {
                                                 <p className="max-w-[220px] truncate text-[9px] text-[#777286]">{progress.label}</p>
                                             </td>
                                             <td className="whitespace-nowrap px-3 py-3 text-[9px] text-[#777286]">{dateLabel(order.created_at)}</td>
-                                            <td className="whitespace-nowrap px-3 py-3 text-[9px] text-[#777286]">{dateLabel(order.deadline)}</td>
                                             <td className="px-3 py-3"><button onClick={nextAction.action} className={cn('whitespace-nowrap rounded-md px-2.5 py-1.5 text-[9px] font-semibold', nextAction.primary ? 'bg-[#9637e8] text-white hover:bg-[#8025ce]' : 'border border-[#dfc5f6] text-[#7834b5] hover:bg-[#faf5ff]')}>{nextAction.label}</button></td>
                                             <td className="relative px-3 py-3 text-right">
                                                 <button aria-label={`Actions for order ${order.id}`} onClick={() => setMenuOrderId((active) => active === order.id ? null : order.id)} className="rounded-md border border-transparent p-1.5 text-[#787387] hover:border-[#e9def3] hover:bg-[#faf7fd]"><MoreVertical size={15} /></button>
@@ -319,7 +318,7 @@ export default function InstitutionOrdersPage() {
                                         </tr>
                                     )
                                 })}
-                                {pageData.length === 0 && <tr><td colSpan={8} className="px-4 py-12 text-center text-[11px] text-[#777286]">No orders match this view.</td></tr>}
+                                {pageData.length === 0 && <tr><td colSpan={7} className="px-4 py-12 text-center text-[11px] text-[#777286]">No orders match this view.</td></tr>}
                             </tbody>
                         </table>
                     </div>
