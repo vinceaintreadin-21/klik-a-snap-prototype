@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../utils/api';
+import { storeTokens } from '../utils/jwt';
 import toast from 'react-hot-toast';
 
 const CoordinatorJoin = () => {
@@ -27,10 +28,9 @@ const CoordinatorJoin = () => {
     setSubmitting(true);
     try {
       const res = await api.post(`/coordinator/join/${token}/accept/`, { password });
-      localStorage.setItem('access_token',  res.data.tokens.access);
-      localStorage.setItem('refresh_token', res.data.tokens.refresh);
+      storeTokens(res.data.tokens.access, res.data.tokens.refresh);
       toast.success('Account activated! Welcome.');
-      window.location.href = '/client/dashboard';
+      window.location.href = '/coordinator/dashboard';
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Something went wrong');
     } finally {

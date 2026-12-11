@@ -52,6 +52,9 @@ def accept_invite(request, token):
 
     user = invite.user
     user.set_password(password)
+    # Django's default authentication backends reject inactive User records,
+    # even when the associated profile has been activated.
+    user.is_active = True
     user.save()
 
     # Activate the profile
