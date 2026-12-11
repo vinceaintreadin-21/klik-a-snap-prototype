@@ -1,41 +1,30 @@
-import { type ReactNode, useState, useEffect } from 'react'
+import { type ReactNode, useState } from 'react'
 import CoordinatorSidebar from './CoordinatorSidebar'
 import CoordinatorTopbar from './CoordinatorTopbar'
 import CoordinatorBottomNav from './CoordinatorBottomNav'
-import api from '../../utils/api'
-
-export interface ActiveBatch {
-    school_name: string
-    batch_name: string
-}
+import { CoordinatorOrderProvider, useCoordinatorOrders } from '../../context/CoordinatorOrderContext'
 
 export default function CoordinatorLayout({ children }: { children: ReactNode }) {
     const [collapsed, setCollapsed] = useState(false)
     const sidebarWidthClass = collapsed ? 'md:[--sidebar-width:64px]' : ''
 
-    const [activeBatch, setActiveBatch] = useState<ActiveBatch | null>(null)
+    return (
+        <CoordinatorOrderProvider>
+            <CoordinatorShell collapsed={collapsed} onToggle={() => setCollapsed((previous) => !previous)} sidebarWidthClass={sidebarWidthClass}>
+                {children}
+            </CoordinatorShell>
+        </CoordinatorOrderProvider>
+    )
+}
 
-    useEffect(() => {
-        api.get('/coordinator/orders/')
-            .then((res) => {
-                if (Array.isArray(res.data) && res.data.length > 0) {
-                    const first = res.data[0]
-                    setActiveBatch({
-                        school_name: first.school_name,
-                        batch_name: first.batch_name,
-                    })
-                }
-            })
-            .catch(() => {
-                // silent — sidebar will show fallback
-            })
-    }, [])
+function CoordinatorShell({ children, collapsed, onToggle, sidebarWidthClass }: { children: ReactNode; collapsed: boolean; onToggle: () => void; sidebarWidthClass: string }) {
+    const { activeOrder } = useCoordinatorOrders()
 
     return (
-        <div className={`min-h-screen bg-[#f5f3ff] [--sidebar-width:200px] ${sidebarWidthClass}`} style={{ fontFamily: "'DM Sans', sans-serif" }}>
-            <CoordinatorSidebar activeBatch={activeBatch} collapsed={collapsed} onToggle={() => setCollapsed(previous => !previous)} />
+        <div className={`min-h-screen bg-blue-50 [--sidebar-width:200px] ${sidebarWidthClass}`}>
+            <CoordinatorSidebar activeOrder={activeOrder} collapsed={collapsed} onToggle={onToggle} />
             <CoordinatorTopbar />
-            <main className="md:ml-[var(--sidebar-width)] pt-[56px] min-h-screen pb-[72px] md:pb-0">
+            <main className="min-h-screen pb-[72px] pt-[56px] md:ml-[var(--sidebar-width)] md:pb-0">
                 {children}
             </main>
             <CoordinatorBottomNav />

@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, Clock, UserPlus, Search, Camera, Check } from 'lucide-react'
+import { UserPlus, Search, Check, X, QrCode } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import CoordQRModal from '../../components/coordinator/CoordQRModal'
-import type { CoordSubject, CoordOrder } from '../../components/coordinator/coordinatorTypes'
+import type { CoordSubject } from '../../components/coordinator/coordinatorTypes'
 import { getInitials, getHue } from '../../components/coordinator/coordinatorTypes'
+import { useCoordinatorOrders } from '../../context/CoordinatorOrderContext'
 
 // ── Shared sub-components ─────────────────────────────────────────────────────
 
@@ -22,30 +23,6 @@ function Avatar({ name, id, size = 36 }: { name: string; id: number; size?: numb
 
 // ── Stat card ─────────────────────────────────────────────────────────────────
 
-function StatCard({
-    icon: Icon,
-    value,
-    label,
-    iconBg,
-    iconColor,
-}: {
-    icon: React.ElementType
-    value: number
-    label: string
-    iconBg: string
-    iconColor: string
-}) {
-    return (
-        <div className="bg-white border border-[#e2e8f0] rounded-xl p-4 shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
-            <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-3`} style={{ background: iconBg }}>
-                <Icon size={16} style={{ color: iconColor }} />
-            </div>
-            <div className="text-[24px] font-bold text-[#0b1c30] leading-none">{value}</div>
-            <div className="text-[11px] text-[#64748b] mt-1 leading-tight">{label}</div>
-        </div>
-    )
-}
-
 // ── Progress hero ─────────────────────────────────────────────────────────────
 
 function ProgressHero({
@@ -53,41 +30,33 @@ function ProgressHero({
     photographed,
     pending,
     total,
+    walkIns,
 }: {
     pct: number
     photographed: number
     pending: number
     total: number
+    walkIns: number
 }) {
     return (
-        <div className="bg-[#7e22ce] rounded-2xl p-5 md:p-6 text-white shadow-[0_4px_24px_rgba(0,74,198,0.25)]">
-            <div className="flex items-start justify-between mb-4">
+        <section aria-label="Photo day progress" className="rounded-2xl border-2 border-blue-500 bg-white p-5 shadow-sm md:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <div className="text-[36px] md:text-[48px] font-black leading-none">{pct}%</div>
-                    <div className="text-[13px] font-medium text-[rgba(255,255,255,0.75)] mt-1">Batch Complete</div>
+                    <p className="text-sm font-semibold text-[var(--text)]">Subjects photographed</p>
+                    <p className="mt-1 text-3xl font-bold tracking-tight text-[var(--text-h)]">{photographed} <span className="text-base font-medium text-[var(--text)]">of {total}</span></p>
+                    <p className="mt-1 text-sm text-[var(--text)]">{pct}% photographed · {pending} still to go</p>
                 </div>
-                <div className="flex flex-col items-end gap-1">
-                    <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                        <div className="w-2 h-2 rounded-full bg-[rgba(255,255,255,0.9)]" />
-                        {photographed} photographed
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[13px] text-[rgba(255,255,255,0.6)]">
-                        <div className="w-2 h-2 rounded-full bg-[rgba(255,255,255,0.3)]" />
-                        {pending} remaining
-                    </div>
+                <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                    <span className="font-semibold">{walkIns}</span> walk-ins total
                 </div>
             </div>
-            <div className="h-3 bg-[rgba(255,255,255,0.2)] rounded-full overflow-hidden">
+            <div className="mt-5 h-3 overflow-hidden rounded-full bg-blue-100">
                 <div
-                    className="h-full bg-white rounded-full transition-all duration-500"
+                    className="h-full rounded-full bg-blue-600 transition-all duration-500"
                     style={{ width: `${pct}%` }}
                 />
             </div>
-            <div className="flex items-center justify-between mt-2">
-                <span className="text-[11px] text-[rgba(255,255,255,0.6)]">0</span>
-                <span className="text-[11px] text-[rgba(255,255,255,0.6)]">{total} total</span>
-            </div>
-        </div>
+        </section>
     )
 }
 
@@ -96,39 +65,39 @@ function ProgressHero({
 function NextUpList({
     items,
     pending,
-    onMark,
+    onShowQR,
 }: {
     items: CoordSubject[]
     pending: number
-    onMark: (id: number) => void
+    onShowQR: (subject: CoordSubject) => void
 }) {
-    if (items.length === 0) return null
     return (
-        <div className="bg-white border border-[#e2e8f0] rounded-2xl overflow-hidden shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#f1f5f9]">
-                <span className="text-[14px] font-semibold text-[#0b1c30]">Next Up</span>
-                <span className="text-[11px] text-[#9ba3af]">{pending} waiting</span>
+        <section aria-label="Next up" className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-blue-100 px-5 py-3.5">
+                <span className="text-base font-semibold text-[var(--text-h)]">Next up</span>
+                <span className="text-xs text-[var(--text)]">{pending} waiting</span>
             </div>
-            {items.map((s) => (
+            {items.length === 0 ? <p className="px-5 py-8 text-sm text-[var(--text)]">Everyone in this order has been photographed.</p> : items.map((s) => (
                 <div
                     key={s.id}
-                    className="flex items-center gap-3 px-5 py-3.5 border-b border-[#f8fafc] last:border-0 hover:bg-[#fafbfd] transition-colors">
+                    className="flex items-center gap-3 border-b border-blue-50 px-5 py-3 transition-colors last:border-0 hover:bg-blue-50/50">
                     <Avatar name={s.full_name} id={s.id} size={38} />
                     <div className="flex-1 min-w-0">
-                        <div className="text-[14px] font-medium text-[#0b1c30] truncate">{s.full_name}</div>
-                        <div className="text-[12px] text-[#9ba3af]">
-                            {s.grade_level}{s.section ? ` · ${s.section}` : ''} · {s.student_id}
+                        <div className="truncate text-sm font-medium text-[var(--text-h)]">{s.full_name}</div>
+                        <div className="text-xs text-[var(--text)]">
+                            {s.grade_level}{s.section ? ` · Section ${s.section}` : ''}
                         </div>
                     </div>
                     <button
-                        onClick={() => onMark(s.id)}
-                        className="flex items-center gap-1.5 bg-[#7e22ce] text-white text-[12px] font-semibold px-3 py-1.5 rounded-lg hover:bg-[#6b21a8] transition-colors shadow-sm shrink-0">
-                        <Camera size={12} />
-                        Mark
+                        type="button"
+                        onClick={() => onShowQR(s)}
+                        disabled={!s.qr_code_url}
+                        className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                        <QrCode size={14} /> Show QR
                     </button>
                 </div>
             ))}
-        </div>
+        </section>
     )
 }
 
@@ -143,126 +112,92 @@ function RecentList({
     onViewAll: () => void
     onShowQR: (s: CoordSubject) => void
 }) {
-    if (items.length === 0) return null
     return (
-        <div className="bg-white border border-[#e2e8f0] rounded-2xl overflow-hidden shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#f1f5f9]">
-                <span className="text-[14px] font-semibold text-[#0b1c30]">Recently Photographed</span>
+        <section aria-label="Recently photographed" className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-blue-100 px-5 py-3.5">
+                <span className="text-base font-semibold text-[var(--text-h)]">Recently photographed</span>
                 <button
                     onClick={onViewAll}
-                    className="text-[12px] text-[#7e22ce] hover:underline font-medium">
-                    View All
+                    className="text-xs font-medium text-blue-700 hover:underline">
+                    See all
                 </button>
             </div>
-            {items.map((s) => (
+            {items.length === 0 ? <p className="px-5 py-8 text-sm text-[var(--text)]">No subjects have been photographed yet.</p> : items.map((s) => (
                 <div
                     key={s.id}
-                    className="flex items-center gap-3 px-5 py-3 border-b border-[#f8fafc] last:border-0">
+                    className="flex items-center gap-3 border-b border-blue-50 px-5 py-3 last:border-0">
                     <Avatar name={s.full_name} id={s.id} size={34} />
                     <div className="flex-1 min-w-0">
-                        <div className="text-[13px] font-medium text-[#374151] truncate">{s.full_name}</div>
-                        <div className="text-[11px] text-[#9ba3af]">
-                            {s.grade_level}{s.section ? ` · ${s.section}` : ''}
+                        <div className="truncate text-sm font-medium text-[var(--text-h)]">{s.full_name}</div>
+                        <div className="text-xs text-[var(--text)]">
+                            {s.student_id} · {s.grade_level}{s.section ? ` · Section ${s.section}` : ''}
                         </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                        <div className="w-5 h-5 rounded-full bg-[#dcfce7] flex items-center justify-center">
-                            <Check size={10} className="text-[#166634]" />
+                        <div className="flex size-5 items-center justify-center rounded-full bg-emerald-100">
+                            <Check size={10} className="text-emerald-700" />
                         </div>
                         {s.qr_code_url && (
                             <button
                                 onClick={() => onShowQR(s)}
-                                className="p-1 rounded hover:bg-[#f3e8ff] transition-colors">
-                                <Search size={11} className="text-[#7e22ce]" />
+                                className="rounded p-1 transition-colors hover:bg-blue-50">
+                                <Search size={11} className="text-blue-700" />
                             </button>
                         )}
                     </div>
                 </div>
             ))}
-        </div>
+        </section>
     )
 }
 
 // ── Order switcher ────────────────────────────────────────────────────────────
 
-function OrderSwitcher({
-    orders,
-    selected,
-    onChange,
-}: {
-    orders: CoordOrder[]
-    selected: number | null
-    onChange: (id: number) => void
-}) {
-    if (orders.length <= 1) return null
-    return (
-        <div className="mt-3 relative inline-block">
-            <select
-                value={selected ?? ''}
-                onChange={(e) => onChange(Number(e.target.value))}
-                className="appearance-none bg-[#f8fafc] border border-[#e2e8f0] rounded-lg text-[13px] text-[#374151] pl-3 pr-8 py-2 cursor-pointer focus:outline-none hover:border-[#7e22ce] transition-colors">
-                {orders.map((o) => (
-                    <option key={o.id} value={o.id}>
-                        {o.school_name} — {o.batch_name}
-                    </option>
-                ))}
-            </select>
-        </div>
-    )
-}
-
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function CoordinatorDashboardPage() {
     const navigate = useNavigate()
-    const [orders, setOrders] = useState<CoordOrder[]>([])
-    const [selectedOrder, setSelected] = useState<number | null>(null)
+    const { activeOrder, activeOrderId, loadingOrders } = useCoordinatorOrders()
     const [subjects, setSubjects] = useState<CoordSubject[]>([])
     const [loadingList, setLoadingList] = useState(false)
     const [qrSubject, setQrSubject] = useState<CoordSubject | null>(null)
+    const [search, setSearch] = useState('')
+    const latestFetch = useRef(0)
 
     const fetchSubjects = useCallback(async (orderId: number) => {
+        const requestId = ++latestFetch.current
         setLoadingList(true)
         try {
             const res = await api.get(`/coordinator/orders/${orderId}/students/`)
-            setSubjects(res.data)
+            if (requestId === latestFetch.current) setSubjects(res.data)
         } catch {
-            toast.error('Failed to load subjects')
+            if (requestId === latestFetch.current) toast.error('Failed to load subjects')
         } finally {
-            setLoadingList(false)
+            if (requestId === latestFetch.current) setLoadingList(false)
         }
     }, [])
 
     useEffect(() => {
-        api.get('/coordinator/orders/')
-            .then((res) => {
-                setOrders(res.data)
-                if (res.data.length > 0) setSelected(res.data[0].id)
-            })
-            .catch(() => toast.error('Failed to load orders'))
-    }, [])
-
-    useEffect(() => {
-        if (selectedOrder) fetchSubjects(selectedOrder)
-    }, [selectedOrder, fetchSubjects])
+        if (activeOrderId) {
+            setSubjects([])
+            fetchSubjects(activeOrderId)
+        } else {
+            latestFetch.current += 1
+            setSubjects([])
+            setLoadingList(false)
+        }
+    }, [activeOrderId, fetchSubjects])
 
     // Poll every 10 s
     useEffect(() => {
-        if (!selectedOrder) return
-        const id = setInterval(() => fetchSubjects(selectedOrder), 10_000)
+        if (!activeOrderId) return
+        const id = setInterval(() => fetchSubjects(activeOrderId), 10_000)
         return () => clearInterval(id)
-    }, [selectedOrder, fetchSubjects])
+    }, [activeOrderId, fetchSubjects])
 
-    const handleMarkPhotographed = async (subjectId: number) => {
-        try {
-            const res = await api.post(`/coordinator/students/${subjectId}/mark-photographed/`)
-            setSubjects((prev) =>
-                prev.map((s) => s.id === subjectId ? { ...s, is_photographed: res.data.is_photographed } : s)
-            )
-        } catch {
-            toast.error('Failed to update status')
-        }
-    }
+    const searchResults = search.trim().length < 2
+        ? []
+        : subjects.filter((subject) => `${subject.full_name} ${subject.student_id}`.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 5)
 
     const photographed = subjects.filter((s) => s.is_photographed).length
     const total = subjects.length
@@ -270,66 +205,49 @@ export default function CoordinatorDashboardPage() {
     const walkIns = subjects.filter((s) => s.is_walk_in).length
     const pct = total > 0 ? Math.round((photographed / total) * 100) : 0
 
-    const nextUp = subjects.filter((s) => !s.is_photographed).slice(0, 3)
+    const nextUp = subjects.filter((s) => !s.is_photographed).slice(0, 4)
     const recent = subjects.filter((s) => s.is_photographed).slice(0, 4)
     return (
         <div className="flex flex-col gap-0">
             {qrSubject && <CoordQRModal subject={qrSubject} onClose={() => setQrSubject(null)} />}
 
             {/* Page header */}
-            <div className="px-4 md:px-8 pt-6 pb-4 border-b border-[#eceef0] bg-white">
-                <h1 className="text-[22px] md:text-[24px] font-bold text-[#0b1c30] tracking-[-0.3px]">
-                    Photo Day Dashboard
-                </h1>
-                <OrderSwitcher orders={orders} selected={selectedOrder} onChange={setSelected} />
-            </div>
-
-            <div className="px-4 md:px-8 py-5 flex flex-col gap-5">
-                <ProgressHero
-                    pct={pct}
-                    photographed={photographed}
-                    pending={pending}
-                    total={total}
-                />
-
-                {/* Stat cards */}
-                <div className="grid grid-cols-3 gap-3">
-                    <StatCard icon={CheckCircle2} value={photographed} label="Photographed" iconBg="#f0fdf4" iconColor="#22c55e" />
-                    <StatCard icon={Clock} value={pending} label="Pending" iconBg="#fff9f0" iconColor="#d97706" />
-                    <StatCard icon={UserPlus} value={walkIns} label="Walk-ins" iconBg="#f3e8ff" iconColor="#7e22ce" />
+            <div className="border-b border-blue-100 bg-white px-5 py-4 sm:px-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <h1 className="text-2xl font-bold tracking-tight text-[var(--text-h)]">Photo Day</h1>
+                        {activeOrder && <p className="mt-1 truncate text-sm text-[var(--text)]">#{activeOrder.id} · {activeOrder.school_name} · {activeOrder.batch_name}</p>}
+                    </div>
+                    <button type="button" onClick={() => navigate('/coordinator/quick-add')} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800">
+                        <UserPlus size={15} /> Quick Add Walk-in
+                    </button>
                 </div>
-
-                {/* Quick search shortcut */}
-                <button
-                    onClick={() => navigate('/coordinator/lookup')}
-                    className="w-full flex items-center gap-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl px-4 py-3 hover:border-[#7e22ce] hover:bg-[#f0f4ff] transition-all group">
-                    <Search size={16} className="text-[#9ba3af] group-hover:text-[#7e22ce] transition-colors" />
-                    <span className="text-[14px] text-[#9ba3af] group-hover:text-[#64748b] transition-colors">
-                        Search a subject to show QR code...
-                    </span>
-                    <div className="ml-auto flex items-center gap-1 text-[11px] text-[#9ba3af] bg-white border border-[#e2e8f0] rounded-md px-2 py-0.5 font-mono shrink-0">
-                        ⌘F
-                    </div>
-                </button>
-
-                <NextUpList items={nextUp} pending={pending} onMark={handleMarkPhotographed} />
-
-                <RecentList
-                    items={recent}
-                    onViewAll={() => navigate('/coordinator/students')}
-                    onShowQR={setQrSubject}
-                />
-
-                {total === 0 && !loadingList && (
-                    <div className="flex flex-col items-center justify-center py-12 gap-3 bg-white border border-[#e2e8f0] rounded-2xl">
-                        <Camera size={28} className="text-[#c8cbd9]" />
-                        <p className="text-[14px] font-semibold text-[#9ba3af]">No subjects yet</p>
-                        <p className="text-[12px] text-[#c8cbd9] text-center max-w-[200px]">
-                            Subjects will appear here once the order is created
-                        </p>
-                    </div>
-                )}
+                <p className="mt-3 flex items-center gap-2 text-xs text-[var(--text)]"><span className="size-2 rounded-full bg-emerald-600" />Live · refreshes every 10 seconds</p>
             </div>
+
+            <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-5 bg-blue-50 px-5 py-5 sm:px-7 lg:px-8">
+                <section aria-label="Find a subject" className="rounded-2xl border-2 border-blue-400 bg-white p-5 shadow-sm sm:p-6">
+                    <label htmlFor="dashboard-subject-search" className="text-base font-bold text-[var(--text-h)]">Find a subject</label>
+                    <div className="relative mt-3">
+                        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text)]" />
+                        <input id="dashboard-subject-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Type a name or ID number" className="h-12 w-full rounded-lg border border-blue-200 bg-white pl-11 pr-11 text-sm text-[var(--text-h)] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
+                        {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text)] hover:bg-blue-50"><X size={15} /></button>}
+                    </div>
+                    {search.trim().length >= 2 && <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/50 p-3">
+                        {searchResults.length ? <div className="divide-y divide-blue-100">
+                            {searchResults.map((subject) => <div key={subject.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                                <div className="min-w-0"><p className="truncate text-sm font-semibold text-[var(--text-h)]">{subject.full_name}</p><p className="text-xs text-[var(--text)]">{subject.student_id} · {subject.grade_level}{subject.section ? ` · Section ${subject.section}` : ''}</p></div>
+                                <button type="button" onClick={() => setQrSubject(subject)} disabled={!subject.qr_code_url} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"><QrCode size={14} />Show QR</button>
+                            </div>)}
+                        </div> : <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-[var(--text)]">No subject found in this order.</p><button type="button" onClick={() => navigate('/coordinator/quick-add')} className="text-sm font-semibold text-blue-800 hover:underline">Quick Add Walk-in</button></div>}
+                    </div>}
+                </section>
+
+                {loadingList || loadingOrders ? <div className="rounded-xl border border-blue-200 bg-white px-5 py-8 text-center text-sm text-[var(--text)]">Loading assigned order…</div> : !activeOrder ? <div className="rounded-xl border border-blue-200 bg-white px-5 py-8 text-center text-sm text-[var(--text)]">Ask your client admin to assign an order to your account.</div> : total === 0 ? <div className="rounded-xl border border-blue-200 bg-white px-5 py-8 text-center text-sm text-[var(--text)]">No subjects have been added to this order yet.</div> : <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)]">
+                    <div className="flex min-w-0 flex-col gap-5"><ProgressHero pct={pct} photographed={photographed} pending={pending} total={total} walkIns={walkIns} /><NextUpList items={nextUp} pending={pending} onShowQR={setQrSubject} /></div>
+                    <RecentList items={recent} onViewAll={() => navigate('/coordinator/students')} onShowQR={setQrSubject} />
+                </div>}
+            </main>
         </div>
     )
 }

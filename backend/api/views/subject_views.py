@@ -1,5 +1,6 @@
 # subject_views.py
 import json
+import re
 
 import cloudinary
 import cloudinary.api
@@ -20,6 +21,7 @@ from api.models.processing_attempt import ProcessingAttempt
 from api.models.user_profile import UserProfile
 from api.services.qr_service import generate_student_qr
 from api.utils.permissions import check_order_access, check_student_access, OrderAction
+from api.utils.column_fields import isGradeSectionColumn, normalizeColumnKey
 
 from django.db import transaction
 from django.db.models import Count, F, Q
@@ -195,14 +197,65 @@ def quick_add_student(request, order_id):
         return err
     try:
         data = request.data
+        extra_fields = data.get("extra_fields", {})
+        if not isinstance(extra_fields, dict):
+            return Response({"error": "Extra subject fields must be an object"}, status=400)
+
+        source_columns = order.source_columns if isinstance(order.source_columns, list) else []
+        allowed_keys = {
+            str(column.get("key"))
+            for column in source_columns
+            if isinstance(column, dict) and column.get("key")
+        }
+        unknown_keys = set(extra_fields) - allowed_keys
+        if unknown_keys:
+            return Response({"error": "One or more fields do not belong to this order"}, status=400)
+
+        saved_extra_fields = {
+            str(key): str(value).strip() if value is not None else ""
+            for key, value in extra_fields.items()
+        }
+        values_by_column = {}
+        for key, value in saved_extra_fields.items():
+            values_by_column.setdefault(normalizeColumnKey(key), value)
+
+        def first_value(*keys):
+            return next((values_by_column[key] for key in keys if values_by_column.get(key)), "")
+
+        grade_level = first_value("grade", "grade level", "group")
+        section = first_value("section", "section / position", "section/position", "position")
+
+        if not grade_level or not section:
+            combined = next((
+                value for key, value in saved_extra_fields.items()
+                if value and (isGradeSectionColumn(key) or normalizeColumnKey(key) == "grade and section")
+            ), "")
+            if combined:
+                match = re.match(
+                    r"^\s*(?:grade\s*)?(.+?)\s*(?:/|&|\band\b|\||;|,|\s+[–—-]\s+)\s*(?:section\s*)?(.+?)\s*$",
+                    combined,
+                    re.IGNORECASE,
+                )
+                if match:
+                    combined_grade = re.sub(r"^grade\s*", "", match.group(1).strip(), flags=re.IGNORECASE)
+                    combined_section = re.sub(r"^section\s*", "", match.group(2).strip(), flags=re.IGNORECASE)
+                    grade_level = grade_level or combined_grade
+                    section = section or combined_section
+                elif not grade_level:
+                    grade_level = combined
+
+        full_name = str(data.get("full_name") or "").strip()
+        if not full_name:
+            return Response({"error": "Full name is required"}, status=400)
 
         subject = Subject.objects.create(
             order=order,
-            full_name=data["full_name"],
-            grade_level=data.get("grade_level", ""),
-            section=data.get("section", ""),
+            full_name=full_name,
+            grade_level=grade_level,
+            section=section,
             student_id=_generate_student_id(order),
             is_walk_in=True,
+            extra_data=saved_extra_fields,
         )
 
         generate_student_qr(subject, order_id)

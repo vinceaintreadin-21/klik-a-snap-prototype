@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import SidebarNavButton from './SidebarNavButton'
 import { cn } from '../../lib/utils'
-import type { ActiveBatch } from './CoordinatorLayout'
+import { useCoordinatorOrders, type CoordinatorOrder } from '../../context/CoordinatorOrderContext'
 
 interface NavItem {
     key: string
@@ -24,13 +24,14 @@ const NAV_ITEMS: NavItem[] = [
 ]
 
 interface CoordinatorSidebarProps extends SidebarToggleProps {
-    activeBatch?: ActiveBatch | null
+    activeOrder: CoordinatorOrder | null
 }
 
-export default function CoordinatorSidebar({ activeBatch, ...toggleProps }: CoordinatorSidebarProps) {
+export default function CoordinatorSidebar({ activeOrder, ...toggleProps }: CoordinatorSidebarProps) {
     const navigate = useNavigate()
     const location = useLocation()
     const { clearOrders } = useOrders()
+    const { orders, activeOrderId, setActiveOrderId } = useCoordinatorOrders()
 
     const isActive = (path: string) =>
         location.pathname === path ||
@@ -39,21 +40,26 @@ export default function CoordinatorSidebar({ activeBatch, ...toggleProps }: Coor
     return (
         <CollapsibleSidebar
             {...toggleProps}
-            brand="Photo Day"
+            brand="QueueBits"
             role="Coordinator"
             avatarClassName="bg-[#7e22ce]"
             onLogout={clearOrders}
             desktopOnly
         >
             {/* Active batch badge */}
-            <div className={cn('mx-3 mt-3 mb-1 bg-[#f3e8ff] rounded-xl px-3 py-2.5', toggleProps.collapsed && 'md:hidden')}>
-                <div className="text-[10px] font-bold text-[#7e22ce] uppercase tracking-[0.4px] mb-0.5">Active Batch</div>
-                <div className="text-[12px] font-semibold text-[#0b1c30] leading-tight truncate">
-                    {activeBatch?.school_name ?? '—'}
+            <div className={cn('mx-3 mb-1 mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3', toggleProps.collapsed && 'md:hidden')}>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-blue-800">Active order</span>
+                    {activeOrder && <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-blue-800">#{activeOrder.id}</span>}
                 </div>
-                <div className="text-[10px] text-[#64748b] mt-0.5 truncate">
-                    {activeBatch?.batch_name ?? 'Loading...'}
-                </div>
+                <div className="truncate text-xs font-semibold leading-tight text-[var(--text-h)]">{activeOrder?.school_name ?? 'No assigned orders'}</div>
+                <div className="mt-0.5 truncate text-[10px] text-[var(--text)]">{activeOrder?.batch_name ?? 'An assigned order will appear here'}</div>
+                <label className="mt-2 block">
+                    <span className="mb-1 block text-[10px] font-semibold text-[var(--text)]">Change order</span>
+                    <select aria-label="Change active order" value={activeOrderId ?? ''} disabled={orders.length <= 1} onChange={(event) => setActiveOrderId(Number(event.target.value))} className="h-8 w-full rounded-md border border-blue-200 bg-white px-2 text-[11px] font-semibold text-blue-800 outline-none focus:border-blue-500 disabled:cursor-default disabled:opacity-70">
+                        {orders.length === 0 ? <option value="">No assigned orders</option> : orders.map((order) => <option key={order.id} value={order.id}>#{order.id} · {order.school_name} · {order.batch_name}</option>)}
+                    </select>
+                </label>
             </div>
 
             {/* Nav */}

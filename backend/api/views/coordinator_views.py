@@ -7,6 +7,35 @@ from api.models.user_profile import UserProfile
 from django.db.models import Count
 from api.models.coordinator_invite import CoordinatorInvite
 from rest_framework.permissions import AllowAny
+from api.utils.column_fields import normalizeColumnKey
+
+
+QUICK_ADD_HIDDEN_COLUMN_KEYS = frozenset({
+    'name', 'full name', 'fullname', 'first name', 'firstname', 'middle name', 'middlename', 'middle initial',
+    'm.i.', 'mi', 'm i', 'last name', 'lastname', 'surname', 'family name',
+    'id', 'student id', 'subject id', 'employee id', 'id number', 'id no', 'student number',
+})
+
+
+def _quick_add_fields(source_columns):
+    """Expose XLSX columns Quick Add can collect; name and ID stay system-managed."""
+    if not isinstance(source_columns, list):
+        return []
+    fields = []
+    label_counts = {}
+    for column in source_columns:
+        if not isinstance(column, dict):
+            continue
+        key = str(column.get('key') or '')
+        label = str(column.get('label') or key).strip()
+        if not key or not label or normalizeColumnKey(key) in QUICK_ADD_HIDDEN_COLUMN_KEYS:
+            continue
+        label_key = label.casefold()
+        label_counts[label_key] = label_counts.get(label_key, 0) + 1
+        if label_counts[label_key] > 1:
+            label = f"{label} ({label_counts[label_key]})"
+        fields.append({'key': key, 'label': label})
+    return fields
 
 
 def is_coordinator(user):
@@ -95,11 +124,15 @@ def coordinator_orders(request):
     ).annotate(
         total_students=Count('subjects')
     ).values(
-        'id', 'school_name', 'batch_name', 'status', 'created_at', 'total_students'
+        'id', 'school_name', 'batch_name', 'status', 'created_at', 'total_students', 'source_columns'
     )
 
     return Response([
-        {**{k: v for k, v in o.items() if k != 'total_students'}, 'student_count': o['total_students']}
+        {
+            **{k: v for k, v in o.items() if k not in {'total_students', 'source_columns'}},
+            'student_count': o['total_students'],
+            'quick_add_fields': _quick_add_fields(o.get('source_columns')),
+        }
         for o in orders
     ])
 

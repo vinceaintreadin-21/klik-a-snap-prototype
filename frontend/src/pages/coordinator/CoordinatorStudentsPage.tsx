@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Search, Users, QrCode, Camera, Check } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Search, Users, QrCode, Camera, Check, UserPlus } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import CoordQRModal from '../../components/coordinator/CoordQRModal'
-import type { CoordSubject, CoordOrder } from '../../components/coordinator/coordinatorTypes'
+import type { CoordSubject } from '../../components/coordinator/coordinatorTypes'
 import { PHOTO_STATUS_CFG, getInitials, getHue } from '../../components/coordinator/coordinatorTypes'
+import { useCoordinatorOrders } from '../../context/CoordinatorOrderContext'
 
 // ── Avatar ────────────────────────────────────────────────────────────────────
 
@@ -16,34 +18,6 @@ function Avatar({ name, id, size = 36 }: { name: string; id: number; size?: numb
             className="rounded-full flex items-center justify-center text-white font-bold shrink-0"
             style={{ width: size, height: size, fontSize: size * 0.33, background: `hsl(${hue}, 55%, 48%)` }}>
             {getInitials(name)}
-        </div>
-    )
-}
-
-// ── Order switcher ────────────────────────────────────────────────────────────
-
-function OrderSwitcher({
-    orders,
-    selected,
-    onChange,
-}: {
-    orders: CoordOrder[]
-    selected: number | null
-    onChange: (id: number) => void
-}) {
-    if (orders.length <= 1) return null
-    return (
-        <div className="mt-3 relative inline-block">
-            <select
-                value={selected ?? ''}
-                onChange={(e) => onChange(Number(e.target.value))}
-                className="appearance-none bg-[#f8fafc] border border-[#e2e8f0] rounded-lg text-[13px] text-[#374151] pl-3 pr-8 py-2 cursor-pointer focus:outline-none hover:border-[#7e22ce] transition-colors">
-                {orders.map((o) => (
-                    <option key={o.id} value={o.id}>
-                        {o.school_name} — {o.batch_name}
-                    </option>
-                ))}
-            </select>
         </div>
     )
 }
@@ -168,45 +142,47 @@ function SubjectTableRow({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function CoordinatorStudentsPage() {
-    const [orders, setOrders] = useState<CoordOrder[]>([])
-    const [selectedOrder, setSelected] = useState<number | null>(null)
+    const navigate = useNavigate()
+    const { activeOrderId } = useCoordinatorOrders()
     const [subjects, setSubjects] = useState<CoordSubject[]>([])
     const [loading, setLoading] = useState(false)
-    const [filter, setFilter] = useState<'all' | 'pending' | 'photographed'>('all')
+    const [filter, setFilter] = useState<'all' | 'pending' | 'photographed' | 'walkins'>('all')
+    const [selectedGroup, setSelectedGroup] = useState('all')
+    const [sort, setSort] = useState<'class' | 'name'>('class')
     const [search, setSearch] = useState('')
     const [qrSubject, setQrSubject] = useState<CoordSubject | null>(null)
+    const latestFetch = useRef(0)
 
     const fetchSubjects = useCallback(async (orderId: number) => {
+        const requestId = ++latestFetch.current
         setLoading(true)
         try {
             const res = await api.get(`/coordinator/orders/${orderId}/students/`)
-            setSubjects(res.data)
+            if (requestId === latestFetch.current) setSubjects(res.data)
         } catch {
-            toast.error('Failed to load subjects')
+            if (requestId === latestFetch.current) toast.error('Failed to load subjects')
         } finally {
-            setLoading(false)
+            if (requestId === latestFetch.current) setLoading(false)
         }
     }, [])
 
     useEffect(() => {
-        api.get('/coordinator/orders/')
-            .then((res) => {
-                setOrders(res.data)
-                if (res.data.length > 0) setSelected(res.data[0].id)
-            })
-            .catch(() => toast.error('Failed to load orders'))
-    }, [])
-
-    useEffect(() => {
-        if (selectedOrder) fetchSubjects(selectedOrder)
-    }, [selectedOrder, fetchSubjects])
+        if (activeOrderId) {
+            setSubjects([])
+            fetchSubjects(activeOrderId)
+        } else {
+            latestFetch.current += 1
+            setSubjects([])
+            setLoading(false)
+        }
+    }, [activeOrderId, fetchSubjects])
 
     // Poll every 10 s
     useEffect(() => {
-        if (!selectedOrder) return
-        const id = setInterval(() => fetchSubjects(selectedOrder), 10_000)
+        if (!activeOrderId) return
+        const id = setInterval(() => fetchSubjects(activeOrderId), 10_000)
         return () => clearInterval(id)
-    }, [selectedOrder, fetchSubjects])
+    }, [activeOrderId, fetchSubjects])
 
     const handleMarkPhotographed = async (subjectId: number) => {
         try {
@@ -222,91 +198,82 @@ export default function CoordinatorStudentsPage() {
     const total = subjects.length
     const done = subjects.filter((s) => s.is_photographed).length
     const pend = subjects.filter((s) => !s.is_photographed).length
+    const walkIns = subjects.filter((s) => s.is_walk_in).length
+    const groups = Array.from(new Set(subjects.map((subject) => `${subject.grade_level}${subject.section ? ` · ${subject.section}` : ''}`))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
 
     const filtered = subjects.filter((s) => {
         const matchFilter =
             filter === 'all' ||
             (filter === 'photographed' && s.is_photographed) ||
-            (filter === 'pending' && !s.is_photographed)
+            (filter === 'pending' && !s.is_photographed) ||
+            (filter === 'walkins' && s.is_walk_in)
+        const group = `${s.grade_level}${s.section ? ` · ${s.section}` : ''}`
+        const matchGroup = selectedGroup === 'all' || group === selectedGroup
         const q = search.toLowerCase()
         const matchSearch =
             !search ||
             s.full_name.toLowerCase().includes(q) ||
             s.student_id.toLowerCase().includes(q)
-        return matchFilter && matchSearch
-    })
+        return matchFilter && matchGroup && matchSearch
+    }).sort((a, b) => sort === 'name'
+        ? a.full_name.localeCompare(b.full_name)
+        : `${a.grade_level} ${a.section ?? ''} ${a.full_name}`.localeCompare(`${b.grade_level} ${b.section ?? ''} ${b.full_name}`, undefined, { numeric: true }))
 
     return (
         <div className="flex flex-col gap-0">
             {qrSubject && <CoordQRModal subject={qrSubject} onClose={() => setQrSubject(null)} />}
 
             {/* Header */}
-            <div className="px-4 md:px-8 pt-6 pb-4 border-b border-[#eceef0] bg-white">
+            <div className="border-b border-blue-100 bg-white px-5 py-5 sm:px-7">
                 <div className="flex items-center gap-3">
-                    <h1 className="text-[22px] md:text-[24px] font-bold text-[#0b1c30] tracking-[-0.3px]">Subjects</h1>
-                    <span className="bg-[#7e22ce] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">
+                    <h1 className="text-xl font-bold tracking-tight text-[var(--text-h)]">Subjects</h1>
+                    <span className="rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
                         {total}
                     </span>
+                    <button type="button" onClick={() => navigate('/coordinator/quick-add')} className="ml-auto inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800"><UserPlus size={15} />Quick Add Walk-in</button>
                 </div>
-                <OrderSwitcher orders={orders} selected={selectedOrder} onChange={setSelected} />
             </div>
 
-            {/* Progress strip */}
-            {total > 0 && (
-                <div className="px-4 md:px-8 py-3 bg-[#f8fafc] border-b border-[#f1f5f9] flex items-center gap-5">
-                    <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-[#22c55e]" />
-                        <span className="text-[13px] text-[#64748b]">
-                            Done: <strong className="text-[#166534]">{done}</strong>
-                        </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-[#d97706]" />
-                        <span className="text-[13px] text-[#64748b]">
-                            Pending: <strong className="text-[#d97706]">{pend}</strong>
-                        </span>
-                    </div>
-                    <div className="flex-1 h-[4px] bg-[#e2e8f0] rounded-full overflow-hidden">
-                        <div
-                            className="h-full bg-[#22c55e] rounded-full transition-all"
-                            style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }}
-                        />
-                    </div>
+            {/* Group and sort controls */}
+            <div className="flex flex-wrap items-end gap-3 border-b border-blue-100 bg-white px-5 py-4 sm:px-7">
+                <label className="flex min-w-44 flex-col gap-1 text-xs font-semibold text-[var(--text)]">Group
+                    <select value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)} className="h-10 rounded-lg border border-blue-200 bg-white px-3 text-sm text-[var(--text-h)] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100">
+                        <option value="all">All groups</option>{groups.map((group) => <option key={group} value={group}>{group}</option>)}
+                    </select>
+                </label>
+                <label className="flex min-w-40 flex-col gap-1 text-xs font-semibold text-[var(--text)]">Sort
+                    <select value={sort} onChange={(event) => setSort(event.target.value as 'class' | 'name')} className="h-10 rounded-lg border border-blue-200 bg-white px-3 text-sm text-[var(--text-h)] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100">
+                        <option value="class">Class list order</option><option value="name">Name</option>
+                    </select>
+                </label>
+                <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-xs">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text)]" />
+                    <input type="text" placeholder="Search name or ID" value={search} onChange={(event) => setSearch(event.target.value)} className="h-10 w-full rounded-lg border border-blue-200 bg-white pl-9 pr-3 text-sm text-[var(--text-h)] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />
                 </div>
-            )}
+            </div>
 
-            {/* Filters + search */}
-            <div className="px-4 md:px-8 py-3 border-b border-[#f1f5f9] bg-white flex items-center gap-2 overflow-x-auto">
-                {(['all', 'pending', 'photographed'] as const).map((f) => (
+            {/* Summary filters */}
+            <div className="flex items-center gap-2 overflow-x-auto border-b border-blue-100 bg-white px-5 py-3 sm:px-7">
+                {(['all', 'pending', 'photographed', 'walkins'] as const).map((f) => (
                     <button
                         key={f}
                         onClick={() => setFilter(f)}
                         className={cn(
-                            'px-3 py-1.5 rounded-lg text-[12px] font-medium shrink-0 transition-all border',
+                            'shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all',
                             filter === f
-                                ? 'bg-[#7e22ce] text-white border-[#7e22ce]'
-                                : 'bg-[#f8fafc] text-[#64748b] border-[#e2e8f0] hover:border-[#7e22ce]'
+                                ? 'border-blue-700 bg-blue-700 text-white'
+                                : 'border-blue-200 bg-white text-[var(--text)] hover:border-blue-400'
                         )}>
-                        {f.charAt(0).toUpperCase() + f.slice(1)}{' '}
-                        ({f === 'all' ? total : f === 'pending' ? pend : done})
+                        {f === 'all' ? 'All' : f === 'pending' ? 'Not photographed' : f === 'photographed' ? 'Photographed' : 'Walk-ins'}{' '}
+                        ({f === 'all' ? total : f === 'pending' ? pend : f === 'photographed' ? done : walkIns})
                     </button>
                 ))}
-                <div className="relative ml-auto shrink-0">
-                    <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9ba3af]" />
-                    <input
-                        type="text"
-                        placeholder="Search..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="bg-[#f8fafc] border border-[#e2e8f0] rounded-lg pl-7 pr-3 py-1.5 text-[12px] text-[#374151] placeholder-[#9ba3af] focus:outline-none focus:border-[#7e22ce] focus:ring-2 focus:ring-[#f3e8ff] w-[130px] transition-all"
-                    />
-                </div>
             </div>
 
             {/* Loading */}
             {loading && (
                 <div className="flex items-center justify-center py-12">
-                    <div className="w-6 h-6 border-2 border-[#7e22ce] border-t-transparent rounded-full animate-spin" />
+                    <div className="size-6 animate-spin rounded-full border-2 border-blue-700 border-t-transparent" />
                 </div>
             )}
 
@@ -332,11 +299,11 @@ export default function CoordinatorStudentsPage() {
 
             {/* Desktop table */}
             {!loading && (
-                <div className="hidden md:block px-8 py-6 bg-[#f5f3ff] flex-1">
-                    <div className="bg-white border border-[#e2e8f0] rounded-2xl overflow-hidden shadow-[0px_1px_2px_rgba(0,0,0,0.04)]">
+                <div className="hidden flex-1 bg-blue-50 px-5 py-5 md:block sm:px-7">
+                    <div className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
                         <table className="w-full border-collapse">
                             <thead>
-                                <tr className="bg-[rgba(248,250,252,0.9)] border-b border-[#f1f5f9]">
+                                <tr className="border-b border-blue-100 bg-blue-50">
                                     <th className="text-left px-6 py-3.5 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Subject</th>
                                     <th className="text-left px-6 py-3.5 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Subject ID</th>
                                     <th className="text-left px-6 py-3.5 text-[11px] font-bold text-[#64748b] tracking-[0.55px] uppercase">Grade / Section</th>

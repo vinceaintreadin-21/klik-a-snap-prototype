@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
-    UserPlus, CheckCircle2, QrCode, Info, Loader2, ChevronDown,
+    UserPlus, CheckCircle2, QrCode, Info, Loader2,
 } from 'lucide-react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import CoordQRModal from '../../components/coordinator/CoordQRModal'
-import type { CoordOrder, CoordSubject } from '../../components/coordinator/coordinatorTypes'
+import type { CoordSubject } from '../../components/coordinator/coordinatorTypes'
 import { getInitials, getHue } from '../../components/coordinator/coordinatorTypes'
+import { useCoordinatorOrders } from '../../context/CoordinatorOrderContext'
 
 // ── Avatar ────────────────────────────────────────────────────────────────────
 
@@ -21,49 +22,40 @@ function Avatar({ name, id, size = 36 }: { name: string; id: number; size?: numb
     )
 }
 
-// ── Grade options ─────────────────────────────────────────────────────────────
-
-const GRADE_OPTIONS = [
-    'Grade 7', 'Grade 8',
-    'Grade 9-A', 'Grade 9-B',
-    'Grade 10-A', 'Grade 10-B',
-    'Grade 11-A', 'Grade 11-B', 'Grade 11-C',
-    'Grade 12-A', 'Grade 12-B', 'Grade 12-C',
-    'Year 1', 'Year 2', 'Year 3', 'Year 4',
-    'Undergraduate', 'Postgraduate', 'PhD', 'Faculty',
-]
-
 // ── Success card ──────────────────────────────────────────────────────────────
 
 function SuccessCard({
     subject,
+    order,
     onShowQR,
     onReset,
 }: {
     subject: CoordSubject
+    order: { id: number; school_name: string; batch_name: string } | null
     onShowQR: () => void
     onReset: () => void
 }) {
     return (
-        <div className="bg-white border border-[#e2e8f0] rounded-2xl p-5 md:p-6 max-w-[520px] shadow-[0px_1px_4px_rgba(0,0,0,0.05)]">
+        <div className="max-w-[560px] rounded-2xl border border-blue-200 bg-white p-5 shadow-sm md:p-6">
             <div className="flex flex-col items-center gap-4 py-2">
-                <div className="w-16 h-16 rounded-2xl bg-[#dcfce7] flex items-center justify-center">
-                    <CheckCircle2 size={30} className="text-[#22c55e]" />
+                <div className="flex size-16 items-center justify-center rounded-2xl bg-emerald-100">
+                    <CheckCircle2 size={30} className="text-emerald-700" />
                 </div>
                 <div className="text-center">
-                    <p className="text-[18px] font-bold text-[#0b1c30]">Subject Added!</p>
+                    <p className="text-lg font-bold text-[var(--text-h)]">{subject.full_name} added</p>
+                    <p className="mt-1 text-sm text-[var(--text)]">to #{order?.id ?? '—'} · {subject.grade_level}{subject.section ? ` · ${subject.section}` : ''}</p>
                 </div>
             </div>
 
             {/* Subject info strip */}
-            <div className="flex items-center gap-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl px-4 py-3.5 mt-4">
+            <div className="mt-4 flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3.5">
                 <Avatar name={subject.full_name} id={subject.id} size={44} />
                 <div className="flex-1 min-w-0">
-                    <div className="text-[15px] font-bold text-[#0b1c30]">{subject.full_name}</div>
-                    <div className="text-[12px] text-[#9ba3af]">{subject.grade_level}</div>
-                    <div className="text-[11px] font-mono text-[#64748b] mt-0.5">{subject.student_id}</div>
+                    <div className="text-sm font-bold text-[var(--text-h)]">{subject.full_name}</div>
+                    <div className="text-xs text-[var(--text)]">{subject.grade_level}{subject.section ? ` · ${subject.section}` : ''}</div>
+                    <div className="mt-0.5 font-mono text-xs text-[var(--text)]">{subject.student_id}</div>
                 </div>
-                <span className="text-[11px] font-bold text-[#7e22ce] bg-[#f3e8ff] px-2.5 py-1 rounded-full shrink-0">
+                <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-800">
                     Walk-in
                 </span>
             </div>
@@ -71,7 +63,7 @@ function SuccessCard({
             {/* QR preview */}
             <div className="flex justify-center my-5">
                 {subject.qr_code_url ? (
-                    <div className="bg-white border-2 border-[#e2e8f0] rounded-xl p-4 inline-flex shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+                    <div className="inline-flex rounded-xl border-2 border-blue-200 bg-white p-4 shadow-sm">
                         <img
                             src={subject.qr_code_url}
                             alt="QR code"
@@ -79,9 +71,9 @@ function SuccessCard({
                         />
                     </div>
                 ) : (
-                    <div className="w-[140px] h-[140px] bg-[#f8fafc] border-2 border-[#e2e8f0] rounded-xl flex flex-col items-center justify-center gap-2">
-                        <QrCode size={32} className="text-[#c8cbd9]" />
-                        <span className="text-[11px] text-[#9ba3af]">Generating…</span>
+                    <div className="flex size-36 flex-col items-center justify-center gap-2 rounded-xl border-2 border-blue-200 bg-blue-50">
+                        <QrCode size={32} className="text-blue-300" />
+                        <span className="text-xs text-[var(--text)]">Generating…</span>
                     </div>
                 )}
             </div>
@@ -90,14 +82,14 @@ function SuccessCard({
                 {subject.qr_code_url && (
                     <button
                         onClick={onShowQR}
-                        className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#7e22ce] text-white text-[14px] font-semibold hover:bg-[#6b21a8] transition-colors shadow-sm">
+                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-700 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-800">
                         <QrCode size={16} />
                         Show Full QR
                     </button>
                 )}
                 <button
                     onClick={onReset}
-                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-white border border-[#e2e8f0] text-[#374151] text-[14px] font-semibold hover:bg-[#f8fafc] transition-colors">
+                    className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-white py-3 text-sm font-semibold text-[var(--text-h)] transition-colors hover:bg-blue-50">
                     <UserPlus size={16} />
                     Add Another
                 </button>
@@ -109,34 +101,29 @@ function SuccessCard({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function CoordinatorQuickAddPage() {
-    const [orders, setOrders] = useState<CoordOrder[]>([])
-    const [selectedOrder, setSelected] = useState<number | null>(null)
+    const { activeOrder, activeOrderId, orders, setActiveOrderId, loadingOrders } = useCoordinatorOrders()
     const [name, setName] = useState('')
-    const [grade, setGrade] = useState('')
-    const [section, setSection] = useState('')
+    const [extraValues, setExtraValues] = useState<Record<string, string>>({})
     const [loading, setLoading] = useState(false)
     const [added, setAdded] = useState<CoordSubject | null>(null)
+    const [addedOrder, setAddedOrder] = useState<{ id: number; school_name: string; batch_name: string } | null>(null)
     const [qrOpen, setQrOpen] = useState(false)
+    const quickAddFields = activeOrder?.quick_add_fields ?? []
 
     useEffect(() => {
-        api.get('/coordinator/orders/')
-            .then((res) => {
-                setOrders(res.data)
-                if (res.data.length > 0) setSelected(res.data[0].id)
-            })
-            .catch(() => toast.error('Failed to load orders'))
-    }, [])
+        setExtraValues({})
+    }, [activeOrderId])
 
     const handleSubmit = async () => {
-        if (!name.trim() || !selectedOrder) return
+        if (!name.trim() || !activeOrderId) return
         setLoading(true)
         try {
-            const res = await api.post(`/orders/${selectedOrder}/students/quick-add/`, {
+            const res = await api.post(`/orders/${activeOrderId}/students/quick-add/`, {
                 full_name: name.trim(),
-                grade_level: grade.trim(),
-                section: section.trim(),
+                extra_fields: Object.fromEntries(quickAddFields.map(({ key }) => [key, extraValues[key] ?? ''])),
             })
             setAdded(res.data)
+            setAddedOrder(activeOrder ? { id: activeOrder.id, school_name: activeOrder.school_name, batch_name: activeOrder.batch_name } : null)
             toast.success(`${res.data.full_name} added`)
         } catch (err: any) {
             toast.error(err.response?.data?.error || 'Failed to add subject')
@@ -147,9 +134,9 @@ export default function CoordinatorQuickAddPage() {
 
     const handleReset = () => {
         setName('')
-        setGrade('')
-        setSection('')
+        setExtraValues({})
         setAdded(null)
+        setAddedOrder(null)
         setQrOpen(false)
     }
 
@@ -160,126 +147,97 @@ export default function CoordinatorQuickAddPage() {
             )}
 
             {/* Header */}
-            <div className="px-4 md:px-8 pt-6 pb-4 border-b border-[#eceef0] bg-white">
-                <h1 className="text-[22px] md:text-[24px] font-bold text-[#0b1c30] tracking-[-0.3px]">Quick Add</h1>
+            <div className="border-b border-blue-100 bg-white px-5 py-4 sm:px-7">
+                <h1 className="text-xl font-bold tracking-tight text-[var(--text-h)]">Quick Add Walk-in</h1>
             </div>
 
-            <div className="px-4 md:px-8 py-6 bg-[#f5f3ff] pb-[100px] md:pb-8">
+            <main aria-label="Add a walk-in" className="bg-blue-50 px-5 py-6 pb-[100px] sm:px-7 md:pb-8">
                 {!added ? (
-                    <div className="bg-white border border-[#e2e8f0] rounded-2xl p-5 md:p-6 max-w-[520px] shadow-[0px_1px_4px_rgba(0,0,0,0.05)]">
+                    <div className="mx-auto max-w-2xl rounded-2xl border border-blue-200 bg-white p-5 shadow-sm md:p-6">
+                        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
+                            <div className="min-w-0">
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-blue-800">Adding to</p>
+                                <p className="truncate text-sm font-semibold text-[var(--text-h)]">{activeOrder ? `#${activeOrder.id} · ${activeOrder.school_name} · ${activeOrder.batch_name}` : 'No assigned order'}</p>
+                            </div>
+                            {orders.length > 1 && <label className="flex items-center gap-2 text-xs font-semibold text-blue-800">Change
+                                <select aria-label="Change active order" value={activeOrderId ?? ''} onChange={(event) => setActiveOrderId(Number(event.target.value))} className="h-9 max-w-56 rounded-lg border border-blue-200 bg-white px-2 text-xs text-[var(--text-h)] outline-none focus:border-blue-600">
+                                    {orders.map((order) => <option key={order.id} value={order.id}>#{order.id} · {order.school_name} · {order.batch_name}</option>)}
+                                </select>
+                            </label>}
+                        </div>
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="w-10 h-10 rounded-xl bg-[#f3e8ff] flex items-center justify-center shrink-0">
-                                <UserPlus size={18} className="text-[#7e22ce]" />
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-100">
+                                <UserPlus size={18} className="text-blue-700" />
                             </div>
                             <div>
-                                <h2 className="text-[15px] font-bold text-[#0b1c30]">Walk-in Registration</h2>
+                                <h2 className="text-base font-bold text-[var(--text-h)]">Add a walk-in</h2>
+                                <p className="text-xs text-[var(--text)]">Enter the subject’s name and the fields from this order’s uploaded list.</p>
                             </div>
                         </div>
 
                         <div className="flex flex-col gap-4">
-                            {/* Order selector */}
-                            {orders.length > 1 && (
-                                <div className="flex flex-col gap-1.5">
-                                    <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">
-                                        Order
-                                    </label>
-                                    <div className="relative">
-                                        <select
-                                            value={selectedOrder ?? ''}
-                                            onChange={(e) => setSelected(Number(e.target.value))}
-                                            className="appearance-none w-full border border-[#e2e8f0] rounded-xl px-4 py-3 text-[15px] text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#7e22ce] transition-colors bg-white">
-                                            {orders.map((o) => (
-                                                <option key={o.id} value={o.id}>
-                                                    {o.school_name} — {o.batch_name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <ChevronDown
-                                            size={14}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9ba3af] pointer-events-none"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
                             {/* Full name */}
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">
-                                    Full Name <span className="text-[#ba1a1a]">*</span>
+                                <label className="text-xs font-semibold text-[var(--text-h)]">
+                                    Full name <span className="text-red-600">*</span>
                                 </label>
                                 <input
                                     type="text"
-                                    placeholder="e.g. Alex Johnson"
+                                    placeholder="e.g., Rico Dela Paz"
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
-                                    className="border border-[#e2e8f0] rounded-xl px-4 py-3 text-[15px] text-[#374151] placeholder-[#c8cbd9] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#7e22ce] transition-colors"
+                                    className="rounded-lg border border-blue-200 px-4 py-3 text-sm text-[var(--text-h)] outline-none transition-colors placeholder:text-[var(--text)] focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                                 />
                             </div>
 
-                            {/* Grade + Section */}
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="flex flex-col gap-1.5">
-                                    <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">
-                                        Grade / Level
-                                    </label>
-                                    <div className="relative">
-                                        <select
-                                            value={grade}
-                                            onChange={(e) => setGrade(e.target.value)}
-                                            className="appearance-none w-full border border-[#e2e8f0] rounded-xl px-4 py-3 text-[15px] text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#7e22ce] transition-colors bg-white">
-                                            <option value="">Select...</option>
-                                            {GRADE_OPTIONS.map((g) => (
-                                                <option key={g}>{g}</option>
-                                            ))}
-                                        </select>
-                                        <ChevronDown
-                                            size={14}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9ba3af] pointer-events-none"
-                                        />
-                                    </div>
+                            {quickAddFields.length > 0 ? (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    {quickAddFields.map(({ key, label }) => (
+                                        <div key={key} className="flex min-w-0 flex-col gap-1.5">
+                                            <label htmlFor={`quick-add-${key}`} className="truncate text-xs font-semibold text-[var(--text-h)]" title={label}>{label}</label>
+                                            <input
+                                                id={`quick-add-${key}`}
+                                                type="text"
+                                                value={extraValues[key] ?? ''}
+                                                onChange={(event) => setExtraValues((current) => ({ ...current, [key]: event.target.value }))}
+                                                className="min-w-0 rounded-lg border border-blue-200 bg-white px-4 py-3 text-sm text-[var(--text-h)] outline-none transition-colors placeholder:text-[var(--text)] focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                                            />
+                                        </div>
+                                    ))}
                                 </div>
-
-                                <div className="flex flex-col gap-1.5">
-                                    <label className="text-[12px] font-semibold text-[#374151] uppercase tracking-[0.4px]">
-                                        Section / Dept.
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. Science"
-                                        value={section}
-                                        onChange={(e) => setSection(e.target.value)}
-                                        className="border border-[#e2e8f0] rounded-xl px-4 py-3 text-[15px] text-[#374151] placeholder-[#c8cbd9] focus:outline-none focus:ring-2 focus:ring-[#f3e8ff] focus:border-[#7e22ce] transition-colors"
-                                    />
+                            ) : (
+                                <div className="rounded-lg border border-dashed border-blue-200 bg-blue-50 px-3.5 py-3 text-xs text-[var(--text)]">
+                                    This order has no additional spreadsheet fields saved. The system will still generate the subject ID and QR code.
                                 </div>
-                            </div>
+                            )}
 
                             {/* Info callout */}
-                            <div className="flex items-start gap-2.5 bg-[#f0f9ff] border border-[#bae6fd] rounded-xl px-3.5 py-3">
-                                <Info size={14} className="text-[#0284c7] mt-0.5 shrink-0" />
-                                <p className="text-[12px] text-[#0369a1] leading-4">
-                                    A unique QR code will be instantly generated and the subject will
-                                    be added to the operator's order in real time.
+                            <div className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-3">
+                                <Info size={14} className="mt-0.5 shrink-0 text-blue-700" />
+                                <p className="text-xs leading-4 text-blue-900">
+                                    The system will generate the subject ID and QR code automatically and add the subject to this order.
                                 </p>
                             </div>
 
                             <button
                                 onClick={handleSubmit}
-                                disabled={!name.trim() || !selectedOrder || loading}
-                                className="flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#7e22ce] text-white text-[15px] font-semibold hover:bg-[#6b21a8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
+                                disabled={!name.trim() || !activeOrderId || loadingOrders || loading}
+                                className="flex items-center justify-center gap-2 rounded-lg bg-blue-700 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40">
                                 {loading
                                     ? <><Loader2 size={18} className="animate-spin" /> Adding…</>
-                                    : <><UserPlus size={18} /> Register & Generate QR</>}
+                                    : <><UserPlus size={18} /> Add and Show QR</>}
                             </button>
                         </div>
                     </div>
                 ) : (
                     <SuccessCard
                         subject={added}
+                        order={addedOrder}
                         onShowQR={() => setQrOpen(true)}
                         onReset={handleReset}
                     />
                 )}
-            </div>
+            </main>
         </div>
     )
 }
