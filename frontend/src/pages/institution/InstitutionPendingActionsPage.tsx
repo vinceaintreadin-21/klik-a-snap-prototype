@@ -246,7 +246,7 @@ export default function InstitutionPendingActionsPage() {
     return (
         <div className="min-h-full bg-blue-50 p-4 sm:p-6 lg:p-8">
             <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4">
-                <section aria-label="Pending action filters" className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
+                <section aria-label="Pending action filters" className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
                     <div role="tablist" aria-label="Urgency" className="flex flex-wrap gap-2">
                         {([
                             ['all', 'All', counts.all],
@@ -255,7 +255,7 @@ export default function InstitutionPendingActionsPage() {
                         ] as const).map(([value, label, count]) => (
                             <button key={value} type="button" role="tab" aria-selected={urgencyFilter === value}
                                 onClick={() => setUrgencyFilter(value)}
-                                className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors ${urgencyFilter === value ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-100 bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50'}`}>
+                                className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors ${urgencyFilter === value ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-100 bg-white text-[var(--text)] hover:bg-blue-50'}`}>
                                 {label}<span className={`rounded-full px-1.5 py-0.5 text-xs ${urgencyFilter === value ? 'bg-white/20' : 'bg-blue-50'}`}>{count}</span>
                             </button>
                         ))}
@@ -263,7 +263,7 @@ export default function InstitutionPendingActionsPage() {
                     <label className="flex items-center gap-2 text-sm text-[var(--text)]">
                         Type
                         <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as TypeFilter)}
-                            className="h-10 rounded-lg border border-blue-100 bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none focus:border-blue-400">
+                            className="h-10 rounded-lg border border-blue-100 bg-white px-3 text-sm text-[var(--text)] outline-none focus:border-blue-400">
                             <option value="all">All types</option>
                             <option value="approval">Cards need approval</option>
                             <option value="records">Records need fixing</option>
@@ -272,10 +272,10 @@ export default function InstitutionPendingActionsPage() {
                     </label>
                     <input type="search" aria-label="Search pending actions" value={search} onChange={(event) => setSearch(event.target.value)}
                         placeholder="Search order, batch or name..."
-                        className="h-10 w-full rounded-lg border border-blue-100 bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none placeholder:opacity-60 focus:border-blue-400 sm:ml-auto sm:w-64" />
+                        className="h-10 w-full rounded-lg border border-blue-100 bg-white px-3 text-sm text-[var(--text)] outline-none placeholder:opacity-60 focus:border-blue-400 sm:ml-auto sm:w-64" />
                 </section>
 
-                <section aria-label="Pending actions list" className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+                <section aria-label="Pending actions list" className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
                     {pageActions.length > 0 ? (
                         <>
                             <div className="overflow-x-auto">
@@ -310,7 +310,7 @@ export default function InstitutionPendingActionsPage() {
                                                 </td>
                                                 <td className="px-3 py-3 pr-5">
                                                     <button type="button" onClick={() => nextStep(action)} disabled={action.kind === 'invite' && resendingId === action.coordinatorId}
-                                                        className={`inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${action.kind === 'approval' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 bg-[var(--bg)] text-blue-700 hover:bg-blue-50'}`}>
+                                                        className={`inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${action.kind === 'approval' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 bg-white text-blue-700 hover:bg-blue-50'}`}>
                                                         {action.kind === 'approval' ? 'Review and Approve' : action.kind === 'records' ? 'Fix Records' : resendingId === action.coordinatorId ? 'Sending…' : 'Resend Invite'}
                                                         {action.kind !== 'invite' && <ArrowRight size={13} />}
                                                         {action.kind === 'invite' && <RefreshCw size={12} className={resendingId === action.coordinatorId ? 'animate-spin' : ''} />}
@@ -327,11 +327,11 @@ export default function InstitutionPendingActionsPage() {
                                     {feedback && <p role="status" className="mt-1 text-xs text-blue-700">{feedback}</p>}
                                 </div>
                                 <nav aria-label="Pending action pages" className="flex items-center gap-1">
-                                    <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="min-h-8 rounded-lg border border-[var(--border)] px-3 disabled:opacity-40">‹ Prev</button>
+                                    <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="min-h-8 rounded-lg border border-blue-200 px-3 disabled:opacity-40">‹ Prev</button>
                                     {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
-                                        <button key={pageNumber} type="button" aria-current={page === pageNumber ? 'page' : undefined} onClick={() => setPage(pageNumber)} className={`min-h-8 min-w-8 rounded-lg border px-2 ${page === pageNumber ? 'border-blue-600 bg-blue-600 text-white' : 'border-[var(--border)] bg-[var(--bg)] hover:bg-blue-50'}`}>{pageNumber}</button>
+                                        <button key={pageNumber} type="button" aria-current={page === pageNumber ? 'page' : undefined} onClick={() => setPage(pageNumber)} className={`min-h-8 min-w-8 rounded-lg border px-2 ${page === pageNumber ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-200 bg-white hover:bg-blue-50'}`}>{pageNumber}</button>
                                     ))}
-                                    <button type="button" disabled={page === totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="min-h-8 rounded-lg border border-[var(--border)] px-3 disabled:opacity-40">Next ›</button>
+                                    <button type="button" disabled={page === totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="min-h-8 rounded-lg border border-blue-200 px-3 disabled:opacity-40">Next ›</button>
                                 </nav>
                             </div>
                         </>

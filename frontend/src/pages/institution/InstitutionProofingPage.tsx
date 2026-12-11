@@ -243,12 +243,12 @@ export default function InstitutionProofingPage() {
                         <h2 className="text-base font-bold text-[var(--text-h)]">Proofing &amp; Approvals</h2>
                         <p className="mt-1 text-xs text-[var(--text)]">{orders.length} orders · {proofingOrders.length} waiting for your approval</p>
                     </div>
-                    <div className="flex items-center gap-2 rounded-full bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--text)]">
+                    <div className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs text-[var(--text)]">
                         <span className="size-2 rounded-full bg-blue-600" /> {proofingOrders.length} waiting for you
                     </div>
                 </header>
 
-                <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] p-3">
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white p-3">
                     <div className="flex flex-wrap gap-1.5">
                         {(['All', 'Waiting for you', 'Other'] as const).map((filter) => {
                             const count = filter === 'All' ? orders.length : filter === 'Waiting for you' ? proofingOrders.length : orders.length - proofingOrders.length
@@ -260,23 +260,23 @@ export default function InstitutionProofingPage() {
                     <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none">
                         <label className="relative w-full sm:w-[230px]">
                             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text)]" />
-                            <input value={ordersSearch} onChange={(event) => { setOrdersSearch(event.target.value); setOrdersPage(1) }} placeholder="Search order ID or batch" className="w-full rounded-md border border-blue-200 bg-[var(--bg)] py-2 pl-9 pr-3 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text)] focus:border-blue-600" />
+                            <input value={ordersSearch} onChange={(event) => { setOrdersSearch(event.target.value); setOrdersPage(1) }} placeholder="Search order ID or batch" className="w-full rounded-md border border-blue-200 bg-white py-2 pl-9 pr-3 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text)] focus:border-blue-600" />
                         </label>
-                        <div className="flex rounded-md border border-blue-200 bg-[var(--bg)] p-0.5">
-                            <button type="button" aria-label="List view" aria-pressed={ordersView === 'list'} onClick={() => setOrdersView('list')} className={cn('rounded p-1.5', ordersView === 'list' ? 'bg-[var(--bg)] text-blue-700 shadow-sm' : 'text-[var(--text)]')}><List size={14} /></button>
-                            <button type="button" aria-label="Grid view" aria-pressed={ordersView === 'grid'} onClick={() => setOrdersView('grid')} className={cn('rounded p-1.5', ordersView === 'grid' ? 'bg-[var(--bg)] text-blue-700 shadow-sm' : 'text-[var(--text)]')}><LayoutGrid size={14} /></button>
+                        <div className="flex rounded-md border border-blue-200 bg-white p-0.5">
+                            <button type="button" aria-label="List view" aria-pressed={ordersView === 'list'} onClick={() => setOrdersView('list')} className={cn('rounded p-1.5', ordersView === 'list' ? 'bg-white text-blue-700 shadow-sm' : 'text-[var(--text)]')}><List size={14} /></button>
+                            <button type="button" aria-label="Grid view" aria-pressed={ordersView === 'grid'} onClick={() => setOrdersView('grid')} className={cn('rounded p-1.5', ordersView === 'grid' ? 'bg-white text-blue-700 shadow-sm' : 'text-[var(--text)]')}><LayoutGrid size={14} /></button>
                         </div>
                     </div>
                 </section>
 
                 {pagedOrders.length === 0 ? (
-                    <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-blue-200 bg-[var(--bg)] py-16 text-center">
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white py-16 text-center">
                         <CheckCircle2 size={28} className="text-[var(--text)]" />
                         <p className="text-sm font-semibold text-[var(--text)]">{orders.length ? 'No orders match these filters' : 'No orders to show'}</p>
                         <p className="text-xs text-[var(--text)]">Orders will appear here when they are available.</p>
                     </div>
                 ) : ordersView === 'list' ? (
-                    <section className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)]">
+                    <section className="overflow-hidden rounded-xl border border-blue-200 bg-white">
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[760px] text-left text-xs">
                                 <thead className="bg-blue-100 text-xs uppercase tracking-wide text-blue-800"><tr>{['Order', 'Batch', 'Status', 'Cards', 'Date', 'Action'].map((heading) => <th key={heading} className="px-3 py-2.5">{heading}</th>)}</tr></thead>
@@ -300,17 +300,17 @@ export default function InstitutionProofingPage() {
                         {pagedOrders.map((item) => {
                             const itemConfig = STATUS_CFG[item.status] ?? STATUS_CFG.PROCESSING
                             const waiting = item.status === 'PROOFING' && Boolean(item.submitted_for_client_at)
-                            return <article key={item.id} className={cn('flex min-h-[170px] flex-col rounded-xl border bg-[var(--bg)] p-4 shadow-sm', waiting ? 'border-blue-300' : 'border-blue-200')}>
+                            return <article key={item.id} className={cn('flex min-h-[170px] flex-col rounded-xl border bg-white p-4 shadow-sm', waiting ? 'border-blue-300' : 'border-blue-200')}>
                                 <div className="flex items-start justify-between gap-2"><span className="rounded bg-blue-100 px-2 py-1 text-xs font-bold text-blue-700">#{item.id}</span><span className="rounded-full px-2 py-1 text-xs font-semibold" style={{ background: waiting ? 'var(--accent-bg)' : itemConfig.bg, color: waiting ? 'var(--accent)' : itemConfig.text }}>{waiting ? 'Waiting for your approval' : item.status === 'PROOFING' ? 'Operator review' : item.status}</span></div>
                                 <h3 className="mt-3 truncate text-sm font-semibold text-[var(--text-h)]">{item.batch_name}</h3><p className="mt-1 truncate text-xs text-[var(--text)]">{item.school_name}</p>
                                 <div className="mt-3 flex items-center justify-between text-xs text-[var(--text)]"><span>{Number(item.student_count ?? 0).toLocaleString()} {waiting ? 'ID cards' : 'subjects'}</span><span>{new Date(item.created_at).toLocaleDateString()}</span></div>
-                                <div className="mt-auto pt-3">{waiting ? <button onClick={() => openOrder(item)} className="w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">Review IDs <ChevronRight className="ml-1 inline" size={11} /></button> : <div className="rounded-md bg-[var(--bg)] px-3 py-2 text-center text-xs text-[var(--text)]">Not ready for proofing</div>}</div>
+                                <div className="mt-auto pt-3">{waiting ? <button onClick={() => openOrder(item)} className="w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">Review IDs <ChevronRight className="ml-1 inline" size={11} /></button> : <div className="rounded-md bg-white px-3 py-2 text-center text-xs text-[var(--text)]">Not ready for proofing</div>}</div>
                             </article>
                         })}
                     </section>
                 )}
 
-                <footer className="flex items-center justify-between rounded-lg border border-blue-200 bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]">
+                <footer className="flex items-center justify-between rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs text-[var(--text)]">
                     <span>Showing {visibleOrders.length ? (ordersPage - 1) * ordersPageSize + 1 : 0}–{Math.min(ordersPage * ordersPageSize, visibleOrders.length)} of {visibleOrders.length} orders</span>
                     <div className="flex items-center gap-2"><button aria-label="Previous order page" onClick={() => setOrdersPage((current) => Math.max(1, current - 1))} disabled={ordersPage === 1} className="rounded border border-blue-200 p-1 disabled:opacity-40"><ChevronLeft size={13} /></button><span>Page {ordersPage} of {ordersPageCount}</span><button aria-label="Next order page" onClick={() => setOrdersPage((current) => Math.min(ordersPageCount, current + 1))} disabled={ordersPage === ordersPageCount} className="rounded border border-blue-200 p-1 disabled:opacity-40"><ChevronRight size={13} /></button></div>
                 </footer>
@@ -341,9 +341,9 @@ export default function InstitutionProofingPage() {
                 />
             )}
 
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-[var(--bg)] px-4 py-3 sm:px-6">
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-white px-4 py-3 sm:px-6">
                 <div className="flex min-w-0 items-center gap-3">
-                    <button onClick={() => setStage('orders')} disabled={approvingBatch} aria-label="Back to orders" className="flex size-8 shrink-0 items-center justify-center rounded-md border border-blue-200 text-[var(--text)] hover:bg-[var(--bg)] disabled:opacity-50"><ArrowLeft size={14} /></button>
+                    <button onClick={() => setStage('orders')} disabled={approvingBatch} aria-label="Back to orders" className="flex size-8 shrink-0 items-center justify-center rounded-md border border-blue-200 text-[var(--text)] hover:bg-white disabled:opacity-50"><ArrowLeft size={14} /></button>
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-sm font-bold text-[var(--text-h)]">#{order.id} · {order.batch_name}</h1><span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: cfg.bg, color: cfg.text }}>{order.status}</span></div>
                         <p className="mt-0.5 truncate text-xs text-[var(--text)]">{order.school_name} · {Number(order.student_count ?? students.length).toLocaleString()} ID cards{order.deadline ? ` · due ${new Date(order.deadline).toLocaleDateString()}` : ''}</p>
@@ -360,7 +360,7 @@ export default function InstitutionProofingPage() {
 
             <main className="grid flex-1 gap-4 bg-blue-50 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_280px]">
                 <section className="flex min-w-0 flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white p-3">
                         <div className="flex flex-wrap gap-1.5">
                             {([
                                 ['All', students.length], ['Not checked', pendingCount], ['Revision requested', revisionCount], ['Checked', approvedCount],
@@ -372,52 +372,52 @@ export default function InstitutionProofingPage() {
                                 <button type="button" disabled={!requiresBack} onClick={() => setCardSide('back')} aria-pressed={cardSide === 'back'} className={cn('rounded px-2 py-1 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40', cardSide === 'back' ? 'bg-blue-600 text-white' : 'text-[var(--text)]')}>Back</button>
                             </div>
                             <label className="relative w-full sm:w-[190px]"><Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text)]" /><input value={cardsSearch} onChange={(event) => { setCardsSearch(event.target.value); setCardsPage(1) }} placeholder="Search name or ID" className="w-full rounded-md border border-blue-200 py-1.5 pl-8 pr-2 text-xs outline-none focus:border-blue-600" /></label>
-                            <div className="flex rounded-md border border-blue-200 bg-[var(--bg)] p-0.5">
-                                <button type="button" aria-label="Grid view" aria-pressed={cardsView === 'grid'} onClick={() => setCardsView('grid')} className={cn('rounded p-1.5', cardsView === 'grid' ? 'bg-[var(--bg)] text-blue-700 shadow-sm' : 'text-[var(--text)]')}><LayoutGrid size={13} /></button>
-                                <button type="button" aria-label="List view" aria-pressed={cardsView === 'list'} onClick={() => setCardsView('list')} className={cn('rounded p-1.5', cardsView === 'list' ? 'bg-[var(--bg)] text-blue-700 shadow-sm' : 'text-[var(--text)]')}><List size={13} /></button>
+                            <div className="flex rounded-md border border-blue-200 bg-white p-0.5">
+                                <button type="button" aria-label="Grid view" aria-pressed={cardsView === 'grid'} onClick={() => setCardsView('grid')} className={cn('rounded p-1.5', cardsView === 'grid' ? 'bg-white text-blue-700 shadow-sm' : 'text-[var(--text)]')}><LayoutGrid size={13} /></button>
+                                <button type="button" aria-label="List view" aria-pressed={cardsView === 'list'} onClick={() => setCardsView('list')} className={cn('rounded p-1.5', cardsView === 'list' ? 'bg-white text-blue-700 shadow-sm' : 'text-[var(--text)]')}><List size={13} /></button>
                             </div>
                         </div>
                     </div>
 
-                    {loadingStudents ? <div className="flex flex-1 items-center justify-center rounded-xl border border-blue-200 bg-[var(--bg)] py-16"><div className="size-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /></div>
-                        : pageStudents.length === 0 ? <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-blue-200 bg-[var(--bg)] py-16"><CreditCard size={28} className="text-[var(--text)]" /><p className="text-xs text-[var(--text)]">{students.length ? 'No cards match this filter.' : 'No ID cards are available for this order.'}</p></div>
-                            : cardsView === 'list' ? <div className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)]">
+                    {loadingStudents ? <div className="flex flex-1 items-center justify-center rounded-xl border border-blue-200 bg-white py-16"><div className="size-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /></div>
+                        : pageStudents.length === 0 ? <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white py-16"><CreditCard size={28} className="text-[var(--text)]" /><p className="text-xs text-[var(--text)]">{students.length ? 'No cards match this filter.' : 'No ID cards are available for this order.'}</p></div>
+                            : cardsView === 'list' ? <div className="overflow-hidden rounded-xl border border-blue-200 bg-white">
                                 <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-xs"><thead className="bg-blue-100 text-xs uppercase tracking-wide text-blue-800"><tr>{['ID card', 'ID number', 'Status', 'Action'].map((heading) => <th key={heading} className="px-3 py-2.5">{heading}</th>)}</tr></thead><tbody>{pageStudents.map((student) => {
                                     const status = cardStatuses[student.id] ?? 'pending'
                                     const photo = cardSide === 'back' ? student.processed_photo_back : student.processed_photo
-                                    return <tr key={student.id} className="border-t border-blue-100 hover:bg-blue-50"><td className="px-3 py-2"><button onClick={() => setPreviewStudent(student)} className="flex items-center gap-2 text-left"><span className="flex h-14 w-10 items-center justify-center overflow-hidden rounded border border-blue-200 bg-[var(--bg)]">{photo ? <img src={photo} alt={`${student.name} ${cardSide} ID`} className="h-full w-full object-contain" /> : <CreditCard size={14} className="text-[var(--text)]" />}</span><span className="font-semibold text-[var(--text-h)]">{student.name}</span></button></td><td className="px-3 py-2 font-mono text-[var(--text)]">{student.student_id}</td><td className="px-3 py-2"><span className={cn('rounded-full px-2 py-1 text-xs font-semibold', status === 'approved' ? 'bg-emerald-100 text-emerald-800' : status === 'revision' ? 'bg-red-100 text-red-700' : 'bg-[var(--border)] text-[var(--text)]')}>{status === 'approved' ? 'Checked' : status === 'revision' ? 'Revision requested' : 'Not checked'}</span></td><td className="px-3 py-2"><button onClick={() => setPreviewStudent(student)} className="rounded border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-700">Review</button></td></tr>
+                                    return <tr key={student.id} className="border-t border-blue-100 hover:bg-blue-50"><td className="px-3 py-2"><button onClick={() => setPreviewStudent(student)} className="flex items-center gap-2 text-left"><span className="flex h-14 w-10 items-center justify-center overflow-hidden rounded border border-blue-200 bg-white">{photo ? <img src={photo} alt={`${student.name} ${cardSide} ID`} className="h-full w-full object-contain" /> : <CreditCard size={14} className="text-[var(--text)]" />}</span><span className="font-semibold text-[var(--text-h)]">{student.name}</span></button></td><td className="px-3 py-2 font-mono text-[var(--text)]">{student.student_id}</td><td className="px-3 py-2"><span className={cn('rounded-full px-2 py-1 text-xs font-semibold', status === 'approved' ? 'bg-emerald-100 text-emerald-800' : status === 'revision' ? 'bg-red-100 text-red-700' : 'bg-[var(--border)] text-[var(--text)]')}>{status === 'approved' ? 'Checked' : status === 'revision' ? 'Revision requested' : 'Not checked'}</span></td><td className="px-3 py-2"><button onClick={() => setPreviewStudent(student)} className="rounded border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-700">Review</button></td></tr>
                                 })}</tbody></table></div>
                             </div> : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">{pageStudents.map((student) => {
                                 const status = cardStatuses[student.id] ?? 'pending'
                                 const hue = getHue(student.id)
                                 const bgColor = `hsl(${hue}, 55%, 48%)`
                                 const photo = cardSide === 'back' ? student.processed_photo_back : student.processed_photo
-                                return <button type="button" key={student.id} onClick={() => { if (!approvingBatch) setPreviewStudent(student) }} className={cn('flex flex-col overflow-hidden rounded-lg border-2 bg-[var(--bg)] p-1.5 text-left transition-shadow hover:shadow-md', status === 'approved' ? 'border-emerald-600' : status === 'revision' ? 'border-red-600' : 'border-[var(--border)]')}>
-                                    <div className="relative aspect-[0.63/1] w-full overflow-hidden rounded bg-[var(--bg)]">{photo ? <img src={photo} alt={`${student.name} ${cardSide} ID`} className="h-full w-full object-contain" /> : <div className="flex h-full flex-col items-center justify-center gap-2 text-[var(--text)]"><div className="flex size-10 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: bgColor }}>{getInitials(student.name)}</div><span className="text-xs">ID preview unavailable</span></div>}<span className={cn('absolute left-1 top-1 rounded-full px-1.5 py-0.5 text-xs font-semibold', status === 'approved' ? 'bg-emerald-100 text-emerald-800' : status === 'revision' ? 'bg-red-100 text-red-700' : 'bg-[var(--bg)]/90 text-[var(--text)]')}>{status === 'approved' ? '✓ Checked' : status === 'revision' ? '↻ Revision requested' : 'Not checked'}</span></div>
+                                return <button type="button" key={student.id} onClick={() => { if (!approvingBatch) setPreviewStudent(student) }} className={cn('flex flex-col overflow-hidden rounded-lg border-2 bg-white p-1.5 text-left transition-shadow hover:shadow-md', status === 'approved' ? 'border-emerald-600' : status === 'revision' ? 'border-red-600' : 'border-blue-200')}>
+                                    <div className="relative aspect-[0.63/1] w-full overflow-hidden rounded bg-white">{photo ? <img src={photo} alt={`${student.name} ${cardSide} ID`} className="h-full w-full object-contain" /> : <div className="flex h-full flex-col items-center justify-center gap-2 text-[var(--text)]"><div className="flex size-10 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: bgColor }}>{getInitials(student.name)}</div><span className="text-xs">ID preview unavailable</span></div>}<span className={cn('absolute left-1 top-1 rounded-full px-1.5 py-0.5 text-xs font-semibold', status === 'approved' ? 'bg-emerald-100 text-emerald-800' : status === 'revision' ? 'bg-red-100 text-red-700' : 'bg-white/90 text-[var(--text)]')}>{status === 'approved' ? '✓ Checked' : status === 'revision' ? '↻ Revision requested' : 'Not checked'}</span></div>
                                     <span className="mt-1.5 truncate text-xs font-semibold text-[var(--text-h)]">{student.name}</span><span className="truncate text-xs text-[var(--text)]">{student.role ?? student.department ?? student.student_id}</span>{status === 'revision' && student.fail_reason && <span className="mt-1 line-clamp-2 rounded border border-red-100 bg-red-50 p-1 text-left text-xs leading-3 text-red-700">{student.fail_reason}</span>}
                                 </button>
                             })}</div>}
 
-                    <footer className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]">
+                    <footer className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs text-[var(--text)]">
                         <span>Showing {filteredStudents.length ? (cardsPage - 1) * cardsPageSize + 1 : 0}–{Math.min(cardsPage * cardsPageSize, filteredStudents.length)} of {filteredStudents.length} cards</span>
                         <div className="flex items-center gap-2"><button aria-label="Previous card page" onClick={() => setCardsPage((current) => Math.max(1, current - 1))} disabled={cardsPage === 1} className="rounded border border-blue-200 p-1 disabled:opacity-40"><ChevronLeft size={12} /></button><span>Page {cardsPage} of {cardsPageCount}</span><button aria-label="Next card page" onClick={() => setCardsPage((current) => Math.min(cardsPageCount, current + 1))} disabled={cardsPage === cardsPageCount} className="rounded border border-blue-200 p-1 disabled:opacity-40"><ChevronRight size={12} /></button></div>
                     </footer>
-                    <button type="button" onClick={() => void handleApproveVisibleCards()} disabled={approvingPage || !pageStudents.some((student) => (cardStatuses[student.id] ?? 'pending') === 'pending' && student.photo_status === 'PROCESSED' && hasRequiredRenders(student))} className="self-start rounded-md border border-emerald-200 bg-[var(--bg)] px-3 py-2 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">{approvingPage ? 'Saving…' : `✓ Mark ready cards on this page correct`}</button>
+                    <button type="button" onClick={() => void handleApproveVisibleCards()} disabled={approvingPage || !pageStudents.some((student) => (cardStatuses[student.id] ?? 'pending') === 'pending' && student.photo_status === 'PROCESSED' && hasRequiredRenders(student))} className="self-start rounded-md border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">{approvingPage ? 'Saving…' : `✓ Mark ready cards on this page correct`}</button>
                 </section>
 
                 <aside className="flex flex-col gap-3">
-                    <section className="rounded-xl border border-blue-300 bg-[var(--bg)] p-4 shadow-sm">
+                    <section className="rounded-xl border border-blue-300 bg-white p-4 shadow-sm">
                         <h2 className="text-sm font-bold text-[var(--text-h)]">Before you approve</h2>
                         <ul className="mt-3 space-y-3 text-xs">
                             {[
                                 { label: 'All cards processed, front and back', done: blockedCount === 0, value: `${Math.max(0, students.length - blockedCount)} of ${students.length} ready` },
                                 { label: 'Check every ID card', done: pendingCount === 0 && students.length > 0, value: `${approvedCount} of ${students.length} checked` },
                                 { label: 'All revision requests fixed', done: revisionCount === 0, value: revisionCount ? `${revisionCount} still need review` : 'No open revision requests' },
-                            ].map(({ label, done, value }) => <li key={label} className="flex items-start gap-2"><span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border text-xs', done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-[var(--border)] text-transparent')}>{done ? '✓' : ' '}</span><span><strong className="block font-semibold text-[var(--text-h)]">{label}</strong><span className={cn(done ? 'text-emerald-700' : 'text-amber-700')}>{value}</span></span></li>)}
+                            ].map(({ label, done, value }) => <li key={label} className="flex items-start gap-2"><span className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border text-xs', done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-blue-200 text-transparent')}>{done ? '✓' : ' '}</span><span><strong className="block font-semibold text-[var(--text-h)]">{label}</strong><span className={cn(done ? 'text-emerald-700' : 'text-amber-700')}>{value}</span></span></li>)}
                             <li className="flex items-start gap-2"><input id="layout-confirmed" type="checkbox" checked={layoutConfirmed} onChange={(event) => setLayoutConfirmed(event.target.checked)} disabled={order.status !== 'PROOFING' || !order.submitted_for_client_at || batchApproved} className="mt-0.5 size-4 accent-blue-600" /><label htmlFor="layout-confirmed" className="font-semibold text-[var(--text-h)]">Card layout and school details are correct</label></li>
                         </ul>
                     </section>
-                    <section className="flex flex-col gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4">
+                    <section className="flex flex-col gap-2 rounded-xl border border-dashed border-blue-200 bg-white p-4">
                         <h2 className="text-sm font-bold text-[var(--text-h)]">Final approval</h2>
                         <p className="text-xs leading-4 text-[var(--text)]">Approval changes the order to Approved. KAS will move it to Printing after exporting the cards.</p>
                         <label htmlFor="approval-notes" className="text-xs font-semibold text-[var(--text-h)]">Approval notes <span className="font-normal text-[var(--text)]">(optional)</span></label>

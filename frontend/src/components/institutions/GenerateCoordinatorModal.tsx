@@ -63,10 +63,10 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
             <div className="absolute inset-0 bg-[rgba(15,23,42,0.35)] backdrop-blur-[2px]" onClick={onClose} />
-            <div className="relative flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl bg-[var(--bg)] shadow-[0_20px_60px_rgba(0,0,0,0.15)]">
+            <div className="relative flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.15)]">
 
                 {/* Header */}
-                <div className="flex items-start justify-between px-6 py-5 border-b border-[var(--border)]">
+                <div className="flex items-start justify-between px-6 py-5 border-b border-blue-200">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
                             <Link2 size={18} className="text-blue-700" />
@@ -92,7 +92,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
                                     placeholder="e.g. John Smith"
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
-                                    className="border border-[var(--border)] rounded-lg px-3 py-2.5 text-sm text-[var(--text-h)] placeholder:text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-700 transition-colors"
+                                    className="border border-blue-200 rounded-lg px-3 py-2.5 text-sm text-[var(--text-h)] placeholder:text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-700 transition-colors"
                                 />
                             </div>
 
@@ -104,14 +104,14 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
                                     placeholder="e.g. j.smith@university.edu"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    className="border border-[var(--border)] rounded-lg px-3 py-2.5 text-sm text-[var(--text-h)] placeholder:text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-700 transition-colors"
+                                    className="border border-blue-200 rounded-lg px-3 py-2.5 text-sm text-[var(--text-h)] placeholder:text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-700 transition-colors"
                                 />
                             </div>
 
                             <div className="flex flex-col gap-1.5">
                                 <label className="text-sm font-semibold text-[var(--text-h)] uppercase tracking-[0.4px]">Assign to orders <span className="text-red-500">*</span></label>
                                 {orders.length ? (
-                                    <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-[var(--border)] p-2">
+                                    <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-blue-200 p-2">
                                         {orders.map((order) => {
                                             const selected = selectedOrderIds.includes(order.id)
                                             return (
@@ -122,7 +122,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
                                             )
                                         })}
                                     </div>
-                                ) : <p className="rounded-lg border border-[var(--border)] bg-blue-50 px-3 py-4 text-center text-sm text-[var(--text)]">Create an order before inviting a coordinator.</p>}
+                                ) : <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-4 text-center text-sm text-[var(--text)]">Create an order before inviting a coordinator.</p>}
                                 <span className="text-xs text-[var(--text)]">{selectedOrderIds.length} orders selected</span>
                             </div>
 
@@ -136,7 +136,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
                                                 'flex-1 py-2 rounded-lg border text-sm font-medium transition-all',
                                                 expiry === opt
                                                     ? 'bg-blue-700 text-white border-blue-700'
-                                                    : 'bg-[var(--bg)] text-[var(--text)] border-[var(--border)] hover:border-blue-700 hover:text-blue-700'
+                                                    : 'bg-white text-[var(--text)] border-blue-200 hover:border-blue-700 hover:text-blue-700'
                                             )}>
                                             {opt === '24h' ? '24 Hours' : opt === '48h' ? '48 Hours' : '7 Days'}
                                         </button>
@@ -160,7 +160,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
 
                             <div className="flex items-center justify-end gap-2.5 pt-1">
                                 <button onClick={onClose}
-                                    className="px-4 py-2 rounded-lg border border-[var(--border)] text-sm text-[var(--text)] hover:bg-blue-50 transition-colors">
+                                    className="px-4 py-2 rounded-lg border border-blue-200 text-sm text-[var(--text)] hover:bg-blue-50 transition-colors">
                                     Cancel
                                 </button>
                                 <button
@@ -185,17 +185,17 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
                             </div>
 
                             {generatedLink && (
-                                <div className="flex items-center gap-2 bg-blue-50 border border-[var(--border)] rounded-lg px-3 py-2.5">
+                                <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2.5">
                                     <Link2 size={14} className="text-[var(--text)] shrink-0" />
                                     <span className="flex-1 text-sm font-mono text-[var(--text)] truncate">{generatedLink}</span>
                                     <button onClick={handleCopy}
-                                        className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text-h)] hover:border-blue-700 transition-colors shrink-0">
+                                        className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-blue-200 text-sm text-[var(--text-h)] hover:border-blue-700 transition-colors shrink-0">
                                         {copied ? <><Check size={12} className="text-emerald-600" /> Copied</> : <><Copy size={12} /> Copy</>}
                                     </button>
                                 </div>
                             )}
 
-                            <div className="flex items-center gap-3 bg-blue-50 border border-[var(--border)] rounded-xl px-4 py-3">
+                            <div className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
                                 <div className="w-9 h-9 rounded-full bg-blue-700 flex items-center justify-center text-white text-sm font-bold shrink-0">
                                     {initials}
                                 </div>
@@ -209,7 +209,7 @@ export default function GenerateCoordinatorModal({ onClose, onSuccess, orders }:
                             </div>
 
                             <button onClick={onClose}
-                                className="w-full py-2.5 rounded-xl border border-[var(--border)] text-sm text-[var(--text)] hover:bg-blue-50 transition-colors font-medium">
+                                className="w-full py-2.5 rounded-xl border border-blue-200 text-sm text-[var(--text)] hover:bg-blue-50 transition-colors font-medium">
                                 Close
                             </button>
                         </>

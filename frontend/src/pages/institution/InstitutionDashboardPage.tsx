@@ -187,7 +187,7 @@ export default function InstitutionDashboardPage() {
         <div className="flex min-h-full flex-col">
             <div className="flex flex-1 flex-col gap-5 bg-blue-50 p-4 sm:p-6 lg:p-8">
                 {/* Pending actions are intentionally first, before the KPI cards. */}
-                <section className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+                <section className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
                     <div className="flex items-center justify-between border-b border-blue-100 px-4 py-3 sm:px-5">
                         <h2 className="text-sm font-semibold text-[var(--text-h)]">
                             Pending Actions <span className="text-blue-700">({allPendingActions.length})</span>
@@ -248,21 +248,21 @@ export default function InstitutionDashboardPage() {
 
                 {/* Summary cards sit immediately below pending actions, as requested. */}
                 <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-sm">
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-700"><ClipboardList size={16} /></span>
                         <div><p className="text-lg font-bold leading-5 text-[var(--text-h)]">{activeOrders.length}</p><p className="text-xs text-[var(--text)]">Active orders</p></div>
                     </div>
-                    <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-sm">
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><CheckCircle2 size={16} /></span>
                         <div><p className="text-lg font-bold leading-5 text-[var(--text-h)]">{completedOrders.length}</p><p className="text-xs text-[var(--text)]">Completed orders</p></div>
                     </div>
-                    <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-sm">
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-800"><Users size={16} /></span>
                         <div><p className="text-lg font-bold leading-5 text-[var(--text-h)]">{totalSubjects.toLocaleString()}</p><p className="text-xs text-[var(--text)]">Subjects across all orders</p></div>
                     </div>
                 </section>
 
-                <section className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+                <section className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
                     <div className="flex flex-col gap-3 border-b border-blue-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                         <h2 className="text-sm font-semibold text-[var(--text-h)]">Recent orders</h2>
                         <div className="flex items-center gap-3">
@@ -270,7 +270,7 @@ export default function InstitutionDashboardPage() {
                                 Status
                                 <span className="relative">
                                     <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}
-                                        className="appearance-none rounded-md border border-blue-100 bg-[var(--bg)] py-1.5 pl-2.5 pr-7 text-xs text-[var(--text)] outline-none focus:border-blue-400">
+                                        className="appearance-none rounded-md border border-blue-100 bg-white py-1.5 pl-2.5 pr-7 text-xs text-[var(--text)] outline-none focus:border-blue-400">
                                         <option>All statuses</option>
                                         {['PENDING', 'PROCESSING', 'PROOFING', 'APPROVED', 'PRINTING', 'COMPLETED', 'CANCELLED', 'FAILED'].map((status) => <option key={status}>{status}</option>)}
                                     </select>
@@ -318,7 +318,7 @@ export default function InstitutionDashboardPage() {
                                                         <button onClick={nextStep.action} disabled={nextStep.disabled}
                                                             className={cn(
                                                                 'inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                                                                nextStep.style === 'primary' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 bg-[var(--bg)] text-blue-700 hover:bg-blue-50',
+                                                                nextStep.style === 'primary' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 bg-white text-blue-700 hover:bg-blue-50',
                                                             )}>
                                                             {nextStep.label}<Eye size={11} />
                                                         </button>

@@ -102,15 +102,15 @@ function DeferredRowEditor({ row, onClose, onSaved }: {
                     <button type="button" aria-label="Close editor" onClick={onClose} className="rounded-md p-2 text-[var(--text)] hover:bg-blue-50"><X size={16} /></button>
                 </header>
                 <div className="grid gap-3 overflow-y-auto p-5 sm:grid-cols-2">
-                    {!hasNameColumn && <label className="grid gap-1 text-xs font-medium text-[var(--text)] sm:col-span-2">Subject name<input value={manualName} onChange={(event) => setManualName(event.target.value)} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>}
+                    {!hasNameColumn && <label className="grid gap-1 text-xs font-medium text-[var(--text)] sm:col-span-2">Subject name<input value={manualName} onChange={(event) => setManualName(event.target.value)} className="rounded-md border border-blue-200 px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>}
                     {Object.entries(values).map(([key, value]) => (
-                        <label key={key} className="grid gap-1 text-xs font-medium text-[var(--text)]">{key}<input value={value} onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>
+                        <label key={key} className="grid gap-1 text-xs font-medium text-[var(--text)]">{key}<input value={value} onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} className="rounded-md border border-blue-200 px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>
                     ))}
                 </div>
                 <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 bg-blue-50 px-5 py-3">
                     <p role="alert" className="text-xs text-red-700">{error}</p>
                     <div className="ml-auto flex gap-2">
-                        <button type="button" onClick={onClose} className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text)]">Cancel</button>
+                        <button type="button" onClick={onClose} className="rounded-md border border-blue-200 px-3 py-2 text-xs font-semibold text-[var(--text)]">Cancel</button>
                         <button type="submit" disabled={saving || !mapped.name} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save and generate QR'}</button>
                     </div>
                 </footer>
@@ -261,23 +261,23 @@ export default function InstitutionOrdersPage() {
     return (
         <div className="flex min-h-full flex-col">
             <main className="flex flex-1 flex-col gap-5 bg-blue-50 p-4 sm:p-6 lg:p-8">
-                <section className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-[var(--bg)] p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                <section className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap gap-2">
                         {(['All', 'Pending actions', 'In progress', 'Completed', 'Cancelled'] as const).map((tab) => (
                             <button key={tab} onClick={() => setActiveTab(tab)} className={cn(
                                 'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
-                                activeTab === tab ? 'bg-blue-600 text-white' : 'border border-blue-100 bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50',
+                                activeTab === tab ? 'bg-blue-600 text-white' : 'border border-blue-100 bg-white text-[var(--text)] hover:bg-blue-50',
                             )}>{tab} <span className="ml-1 opacity-80">{counts[tab]}</span></button>
                         ))}
                     </div>
                     <div className="relative w-full sm:max-w-[290px]">
                         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text)]" />
                         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order ID or batch name"
-                            className="h-10 w-full rounded-lg border border-blue-100 bg-[var(--bg)] py-2 pl-9 pr-3 text-sm text-[var(--text)] outline-none placeholder:opacity-60 focus:border-blue-400" />
+                            className="h-10 w-full rounded-lg border border-blue-100 bg-white py-2 pl-9 pr-3 text-sm text-[var(--text)] outline-none placeholder:opacity-60 focus:border-blue-400" />
                     </div>
                 </section>
 
-                <section className="overflow-visible rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+                <section className="overflow-visible rounded-xl border border-blue-200 bg-white shadow-sm">
                     <div className="overflow-x-auto rounded-t-xl">
                         <table className="w-full min-w-[930px] border-collapse">
                             <thead>
@@ -334,9 +334,9 @@ export default function InstitutionOrdersPage() {
                     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 px-4 py-3 text-xs text-[var(--text)]">
                         <span>Showing {filtered.length === 0 ? 0 : (page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, filtered.length)} of {filtered.length} orders</span>
                         <div className="flex items-center gap-2">
-                            <button aria-label="Previous page" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button>
+                            <button aria-label="Previous page" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} className="rounded-md border border-blue-200 p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button>
                             <span>Page {page} of {totalPages}</span>
-                            <button aria-label="Next page" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page === totalPages} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button>
+                            <button aria-label="Next page" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page === totalPages} className="rounded-md border border-blue-200 p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button>
                         </div>
                     </footer>
                 </section>
@@ -393,7 +393,7 @@ export default function InstitutionOrdersPage() {
                         )}
                         <footer className="flex items-center justify-between border-t border-blue-100 px-5 py-3 text-xs text-[var(--text)]">
                             <span>{modalRows.length ? `Showing ${(modalPage - 1) * MODAL_PAGE_SIZE + 1}–${Math.min(modalPage * MODAL_PAGE_SIZE, modalRows.length)} of ${modalRows.length}` : 'No rows'}</span>
-                            <div className="flex items-center gap-2"><button aria-label="Previous detail page" onClick={() => setModalPage((current) => Math.max(1, current - 1))} disabled={modalPage === 1} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button><span>Page {modalPage} of {modalTotalPages}</span><button aria-label="Next detail page" onClick={() => setModalPage((current) => Math.min(modalTotalPages, current + 1))} disabled={modalPage === modalTotalPages} className="rounded-md border border-[var(--border)] p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button></div>
+                            <div className="flex items-center gap-2"><button aria-label="Previous detail page" onClick={() => setModalPage((current) => Math.max(1, current - 1))} disabled={modalPage === 1} className="rounded-md border border-blue-200 p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button><span>Page {modalPage} of {modalTotalPages}</span><button aria-label="Next detail page" onClick={() => setModalPage((current) => Math.min(modalTotalPages, current + 1))} disabled={modalPage === modalTotalPages} className="rounded-md border border-blue-200 p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button></div>
                         </footer>
                     </section>
                 </div>

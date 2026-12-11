@@ -210,7 +210,7 @@ export default function InstitutionCoordinatorsPage() {
 
             {selectedCoordinator && (
                 <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingAssignments) setSelectedCoordinator(null) }}>
-                    <section role="dialog" aria-modal="true" aria-labelledby="assign-orders-title" className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-blue-200 bg-[var(--bg)] shadow-2xl">
+                    <section role="dialog" aria-modal="true" aria-labelledby="assign-orders-title" className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-2xl">
                         <header className="flex items-center justify-between border-b border-blue-100 px-5 py-4">
                             <div className="flex items-center gap-3">
                                 <span className="flex size-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700"><Users size={18} /></span>
@@ -224,7 +224,7 @@ export default function InstitutionCoordinatorsPage() {
                                     {orderOptions.map((order) => {
                                         const checked = selectedOrderIds.includes(order.id)
                                         return (
-                                            <label key={order.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${checked ? 'border-blue-300 bg-blue-50' : 'border-[var(--border)] hover:bg-blue-50'}`}>
+                                            <label key={order.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${checked ? 'border-blue-300 bg-blue-50' : 'border-blue-200 hover:bg-blue-50'}`}>
                                                 <input type="checkbox" checked={checked} onChange={() => toggleOrder(order.id)} className="mt-1 size-4 accent-blue-600" />
                                                 <span className="min-w-0 flex-1">
                                                     <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--text-h)]"><span className="text-blue-700">#{order.id}</span>{order.batch_name}</span>
@@ -240,7 +240,7 @@ export default function InstitutionCoordinatorsPage() {
                         </div>
                         <footer className="flex items-center justify-between gap-3 border-t border-blue-100 px-5 py-4">
                             <span className="text-xs text-[var(--text)]">{selectedOrderIds.length} orders selected</span>
-                            <div className="flex gap-2"><button type="button" disabled={savingAssignments} onClick={() => setSelectedCoordinator(null)} className="min-h-9 rounded-lg border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text)] hover:bg-blue-50 disabled:opacity-50">Cancel</button><button type="button" disabled={savingAssignments} onClick={() => void saveAssignments()} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">{savingAssignments && <RefreshCw size={13} className="animate-spin" />}Save assignments</button></div>
+                            <div className="flex gap-2"><button type="button" disabled={savingAssignments} onClick={() => setSelectedCoordinator(null)} className="min-h-9 rounded-lg border border-blue-200 px-4 text-sm font-semibold text-[var(--text)] hover:bg-blue-50 disabled:opacity-50">Cancel</button><button type="button" disabled={savingAssignments} onClick={() => void saveAssignments()} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">{savingAssignments && <RefreshCw size={13} className="animate-spin" />}Save assignments</button></div>
                         </footer>
                     </section>
                 </div>
@@ -254,22 +254,22 @@ export default function InstitutionCoordinatorsPage() {
                             ['Active', coordinators.filter((coordinator) => coordinator.link_status === 'Active').length],
                             ['Invitations', coordinators.filter((coordinator) => coordinator.link_status !== 'Active').length],
                         ] as const).map(([label, count]) => (
-                            <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)} className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === label ? 'border-blue-600 bg-blue-600 text-white' : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-blue-50'}`}>
-                                {label}<span className={`rounded-full px-1.5 py-0.5 text-xs ${tab === label ? 'bg-[var(--bg)]/20' : 'bg-blue-50'}`}>{count}</span>
+                            <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)} className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === label ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-200 bg-white text-[var(--text)] hover:bg-blue-50'}`}>
+                                {label}<span className={`rounded-full px-1.5 py-0.5 text-xs ${tab === label ? 'bg-white/20' : 'bg-blue-50'}`}>{count}</span>
                             </button>
                         ))}
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <label className="relative block"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text)]" /><input type="search" aria-label="Search coordinators" placeholder="Search name or email..." value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 w-full rounded-lg border border-blue-100 bg-[var(--bg)] pl-9 pr-3 text-sm outline-none focus:border-blue-600 sm:w-60" /></label>
+                        <label className="relative block"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text)]" /><input type="search" aria-label="Search coordinators" placeholder="Search name or email..." value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 w-full rounded-lg border border-blue-100 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-600 sm:w-60" /></label>
                         <button type="button" onClick={() => setShowInviteModal(true)} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={14} />Invite Coordinator</button>
                     </div>
                 </div>
 
-                {error && !selectedCoordinator && <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-[var(--bg)] p-3 text-sm text-red-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</p>}
-                {notice && <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-[var(--bg)] p-3 text-sm text-emerald-700"><Check size={15} />{notice}</p>}
+                {error && !selectedCoordinator && <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-white p-3 text-sm text-red-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</p>}
+                {notice && <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-white p-3 text-sm text-emerald-700"><Check size={15} />{notice}</p>}
 
                 {tab !== 'Active' && (
-                    <section className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+                    <section className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
                         <div className="flex items-center justify-between border-b border-blue-100 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold text-[var(--text-h)]">Invitations <span className="ml-1 text-xs font-medium text-blue-700">({invitations.length})</span></h2></div>
                         {loading ? <div className="py-12 text-center text-sm text-[var(--text)]">Loading invitations…</div> : invitationRows.length ? (
                             <div className="overflow-x-auto">
@@ -291,7 +291,7 @@ export default function InstitutionCoordinatorsPage() {
                 )}
 
                 {tab !== 'Invitations' && (
-                    <section className="overflow-hidden rounded-xl border border-blue-200 bg-[var(--bg)] shadow-sm">
+                    <section className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
                         <div className="flex items-center justify-between border-b border-blue-100 px-4 py-3 sm:px-5"><h2 className="text-sm font-semibold text-[var(--text-h)]">Active coordinators <span className="ml-1 text-xs font-medium text-blue-700">({activeCoordinators.length})</span></h2></div>
                         {loading ? <div className="py-12 text-center text-sm text-[var(--text)]">Loading coordinators…</div> : activeRows.length ? (
                             <div className="overflow-x-auto">
@@ -327,9 +327,9 @@ function PageControls({ page, pages, total, pageSize, onChange }: { page: number
         <div className="flex items-center justify-between border-t border-blue-50 px-4 py-3 text-xs text-[var(--text)] sm:px-5">
             <span>Showing {first}–{last} of {total}</span>
             <nav aria-label="Coordinator list pages" className="flex items-center gap-1">
-                <button type="button" disabled={page <= 1} onClick={() => onChange(Math.max(1, page - 1))} className="min-h-8 rounded-lg border border-[var(--border)] px-3 disabled:opacity-40">‹ Prev</button>
+                <button type="button" disabled={page <= 1} onClick={() => onChange(Math.max(1, page - 1))} className="min-h-8 rounded-lg border border-blue-200 px-3 disabled:opacity-40">‹ Prev</button>
                 <span className="px-2">{page} / {pages}</span>
-                <button type="button" disabled={page >= pages} onClick={() => onChange(Math.min(pages, page + 1))} className="min-h-8 rounded-lg border border-[var(--border)] px-3 disabled:opacity-40">Next ›</button>
+                <button type="button" disabled={page >= pages} onClick={() => onChange(Math.min(pages, page + 1))} className="min-h-8 rounded-lg border border-blue-200 px-3 disabled:opacity-40">Next ›</button>
             </nav>
         </div>
     )

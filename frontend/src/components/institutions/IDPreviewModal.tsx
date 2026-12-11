@@ -82,10 +82,10 @@ export default function IDPreviewModal({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
             <div className="absolute inset-0 bg-[rgba(15,23,42,0.4)] backdrop-blur-[2px]" onClick={onClose} />
-            <div className="relative max-h-[92vh] w-[min(520px,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-[var(--bg)] shadow-[0_20px_60px_rgba(0,0,0,0.18)]">
+            <div className="relative max-h-[92vh] w-[min(520px,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)]">
 
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-blue-200">
                     <div className="flex items-center gap-2">
                         {mode === 'revise' && (
                             <button onClick={() => { setError(null); setMode('preview') }}
@@ -116,7 +116,7 @@ export default function IDPreviewModal({
 
                 {mode === 'preview' ? (
                     <div className="flex flex-col gap-4 px-5 py-4">
-                        <div className="flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-[var(--bg)] p-1">
+                        <div className="flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-white p-1">
                             <button type="button" onClick={() => setSide('front')} aria-pressed={side === 'front'} className={cn('rounded-md px-4 py-1.5 text-xs font-semibold', side === 'front' ? 'bg-blue-600 text-white' : 'text-[var(--text)]')}>Front</button>
                             <button type="button" disabled={!student.processed_photo_back} onClick={() => setSide('back')} aria-pressed={side === 'back'} className={cn('rounded-md px-4 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40', side === 'back' ? 'bg-blue-600 text-white' : 'text-[var(--text)]')}>Back</button>
                         </div>
@@ -166,7 +166,7 @@ export default function IDPreviewModal({
                                     'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold border transition-all',
                                     reviewStatus === 'revision'
                                         ? 'bg-red-50 text-red-700 border-red-300 cursor-default'
-                                        : 'bg-[var(--bg)] text-amber-600 border-amber-200 hover:bg-amber-50'
+                                        : 'bg-white text-amber-600 border-amber-200 hover:bg-amber-50'
                                 )}>
                                 <RotateCcw size={16} />
                                 {reviewStatus === 'revision' ? 'Revision Sent' : 'Request Revision'}
@@ -191,13 +191,13 @@ export default function IDPreviewModal({
                                         'flex items-center gap-3 px-4 py-3 rounded-xl border cursor-pointer transition-all',
                                         selectedReason === reason
                                             ? 'border-amber-600 bg-amber-50'
-                                            : 'border-[var(--border)] hover:border-amber-200 hover:bg-amber-50'
+                                            : 'border-blue-200 hover:border-amber-200 hover:bg-amber-50'
                                     )}>
                                     <div className={cn(
                                         'w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-all',
-                                        selectedReason === reason ? 'border-amber-600 bg-amber-600' : 'border-[var(--border)]'
+                                        selectedReason === reason ? 'border-amber-600 bg-amber-600' : 'border-blue-200'
                                     )}>
-                                        {selectedReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-[var(--bg)]" />}
+                                        {selectedReason === reason && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                                     </div>
                                     <span className="text-sm text-[var(--text-h)]">{reason}</span>
                                     <input type="radio" name="reason" value={reason} className="hidden"
@@ -223,7 +223,7 @@ export default function IDPreviewModal({
 
                         <div className="flex items-center gap-2.5">
                             <button onClick={() => { setError(null); setMode('preview') }}
-                                className="px-4 py-2.5 rounded-xl border border-[var(--border)] text-sm text-[var(--text)] hover:bg-blue-50 transition-colors">
+                                className="px-4 py-2.5 rounded-xl border border-blue-200 text-sm text-[var(--text)] hover:bg-blue-50 transition-colors">
                                 Cancel
                             </button>
                             <button
